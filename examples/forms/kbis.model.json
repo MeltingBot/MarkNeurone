@@ -1,0 +1,157 @@
+{
+  "id": "kbis",
+  "name": "Extrait Kbis",
+  "signature": [
+    "EXTRAIT D'IMMATRICULATION PRINCIPALE AU REGISTRE DU COMMERCE ET DES SOCIETES"
+  ],
+  "empty": [],
+  "documentLink": "mentionné dans",
+  "document": {
+    "fields": []
+  },
+  "sections": [
+    {
+      "id": "personne-morale",
+      "title": "IDENTIFICATION DE LA PERSONNE MORALE",
+      "block": {
+        "startsWith": "Immatriculation au RCS, numéro",
+        "element": { "tag": "Société", "label": "{Dénomination ou raison sociale}" },
+        "fields": [
+          { "label": "Immatriculation au RCS, numéro", "property": "Immatriculation RCS" },
+          { "label": "Date d'immatriculation", "property": "Date d’immatriculation", "type": "date" },
+          { "label": "Date d'immatriculation d'origine", "property": "Date d’immatriculation d’origine", "type": "date" },
+          { "label": "Transfert du", "property": "Transfert" },
+          { "label": "Dénomination ou raison sociale", "property": "Dénomination" },
+          { "label": "Sigle", "property": "Sigle" },
+          { "label": "Nom commercial", "property": "Nom commercial" },
+          { "label": "Forme juridique", "property": "Forme juridique" },
+          { "label": "Capital social", "property": "Capital social" },
+          { "label": ["Numéro d’identification Européen - EUID", "Numéro d'identification Européen - EUID"], "property": "EUID" },
+          { "label": "Adresse du siège", "property": "Adresse du siège" },
+          { "label": "Activités principales", "property": "Activités principales" },
+          { "label": "Nomenclature d'activités française (code NAF)", "property": "Code NAF" },
+          { "label": "Durée de la personne morale", "property": "Durée" },
+          { "label": "Date de clôture de l'exercice social", "property": "Clôture de l’exercice" }
+        ],
+        "links": []
+      }
+    },
+    {
+      "id": "dirigeants",
+      "title": "GESTION, DIRECTION, ADMINISTRATION, CONTROLE, ASSOCIES OU MEMBRES",
+      "block": {
+        "startsWith": [
+          "Président",
+          "Directeur général",
+          "Directeur général délégué",
+          "Directeur général unique",
+          "Gérant",
+          "Cogérant",
+          "Associé",
+          "Associé unique",
+          "Associé indéfiniment responsable",
+          "Administrateur",
+          "Président du conseil d'administration",
+          "Président du directoire",
+          "Membre du directoire",
+          "Président du conseil de surveillance",
+          "Membre du conseil de surveillance",
+          "Commissaire aux comptes titulaire",
+          "Commissaire aux comptes suppléant",
+          "Liquidateur",
+          "Mandataire ad hoc"
+        ],
+        "element": { "tag": null, "label": "{Nom, prénoms}{Dénomination}" },
+        "fields": [
+          {
+            "label": [
+              "Président",
+              "Directeur général",
+              "Directeur général délégué",
+              "Directeur général unique",
+              "Gérant",
+              "Cogérant",
+              "Associé",
+              "Associé unique",
+              "Associé indéfiniment responsable",
+              "Administrateur",
+              "Président du conseil d'administration",
+              "Président du directoire",
+              "Membre du directoire",
+              "Président du conseil de surveillance",
+              "Membre du conseil de surveillance",
+              "Commissaire aux comptes titulaire",
+              "Commissaire aux comptes suppléant",
+              "Liquidateur",
+              "Mandataire ad hoc"
+            ],
+            "property": "Qualité",
+            "labelIsValue": true
+          },
+          { "label": "Nom, prénoms", "property": "Nom, prénoms" },
+          { "label": "Nom d'usage", "property": "Nom d’usage" },
+          { "label": "Date et lieu de naissance", "property": "Date et lieu de naissance" },
+          { "property": "Date de naissance", "value": "{Date et lieu de naissance|date}", "type": "date" },
+          { "label": "Nationalité", "property": "Nationalité" },
+          { "label": "Domicile personnel", "property": "Adresse" },
+          { "label": "Dénomination", "property": "Dénomination" },
+          { "label": "Forme juridique", "property": "Forme juridique" },
+          { "label": "Adresse", "property": "Adresse" },
+          { "label": "Immatriculation au RCS, numéro", "property": "Immatriculation RCS" }
+        ],
+        "links": [{ "to": "personne-morale", "label": "{Qualité} de" }]
+      }
+    },
+    {
+      "id": "etablissement-principal",
+      "title": "RENSEIGNEMENTS RELATIFS A L'ACTIVITE ET A L'ETABLISSEMENT PRINCIPAL",
+      "block": {
+        "startsWith": "Adresse de l'établissement",
+        "element": { "tag": "Établissement", "label": "{Adresse de l'établissement}" },
+        "fields": [
+          { "label": "Adresse de l'établissement", "property": "Adresse" },
+          { "label": "Nom commercial", "property": "Nom commercial" },
+          { "label": "Enseigne", "property": "Enseigne" },
+          { "label": "Activité(s) exercée(s)", "property": "Activité" },
+          { "label": "Nomenclature d'activités française (code NAF)", "property": "Code NAF" },
+          { "label": "Date de commencement d'activité", "property": "Début d’activité", "type": "date" },
+          { "label": "Origine du fonds ou de l'activité", "property": "Origine du fonds" },
+          { "label": "Mode d'exploitation", "property": "Mode d’exploitation" }
+        ],
+        "links": [{ "to": "personne-morale", "label": "établissement principal de" }]
+      }
+    },
+    {
+      "id": "autre-etablissement",
+      "title": [
+        "RENSEIGNEMENTS RELATIFS A L'AUTRE ETABLISSEMENT DANS LE RESSORT",
+        "RENSEIGNEMENTS RELATIFS AUX AUTRES ETABLISSEMENTS DANS LE RESSORT"
+      ],
+      "block": {
+        "startsWith": "Adresse de l'établissement",
+        "element": { "tag": "Établissement", "label": "{Adresse de l'établissement}" },
+        "fields": [
+          { "label": "Adresse de l'établissement", "property": "Adresse" },
+          { "label": "Nom commercial", "property": "Nom commercial" },
+          { "label": "Enseigne", "property": "Enseigne" },
+          { "label": "Activité(s) exercée(s)", "property": "Activité" },
+          { "label": "Nomenclature d'activités française (code NAF)", "property": "Code NAF" },
+          { "label": "Date de commencement d'activité", "property": "Début d’activité", "type": "date" },
+          { "label": "Origine du fonds ou de l'activité", "property": "Origine du fonds" },
+          { "label": "Mode d'exploitation", "property": "Mode d’exploitation" }
+        ],
+        "links": [{ "to": "personne-morale", "label": "établissement de" }]
+      }
+    },
+    {
+      "id": "fusion",
+      "title": "SOCIETE RESULTANT D'UNE FUSION OU D'UNE SCISSION",
+      "text": true
+    },
+    {
+      "id": "observations",
+      "title": "OBSERVATIONS ET RENSEIGNEMENTS COMPLEMENTAIRES",
+      "text": true
+    }
+  ]
+}
