@@ -129,8 +129,8 @@ export function blockDraft(block: FormBlock, model: FormModel): BlockDraft {
   const valueOf = (label: string) => blockValue(block, label);
   const rows = block.values.map((v, i) => row(v, i, valueOf)).filter((r): r is DraftRow => r !== null);
   let label = def.element.label ? fillTemplate(def.element.label, valueOf) : '';
-  // The element is anchored on the value its name starts with.
-  const first = def.element.label?.match(/\{([^}|]+)/)?.[1]?.trim();
+  // The element is anchored on the first value its name holds ("{Nom}{Dénomination}": either).
+  const first = [...(def.element.label ?? '').matchAll(/\{([^}|]+)/g)].map((m) => m[1].trim()).find((l) => valueOf(l) !== undefined);
   const nameValue = first ? block.values.find((v) => foldLabel(v.label) === foldLabel(first) || v.field?.labels.some((l) => foldLabel(l) === foldLabel(first))) : undefined;
   let nameAnchor = nameValue?.anchor ?? block.anchor;
   let nameText = nameValue?.text ?? '';

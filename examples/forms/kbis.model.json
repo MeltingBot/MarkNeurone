@@ -26,7 +26,7 @@
           { "label": "Nom commercial", "property": "Nom commercial" },
           { "label": "Forme juridique", "property": "Forme juridique" },
           { "label": "Capital social", "property": "Capital social" },
-          { "label": ["Numéro d’identification Européen - EUID", "Numéro d'identification Européen - EUID"], "property": "EUID" },
+          { "label": "Numéro d’identification Européen - EUID", "property": "EUID" },
           { "label": "Adresse du siège", "property": "Adresse du siège" },
           { "label": "Activités principales", "property": "Activités principales" },
           { "label": "Nomenclature d'activités française (code NAF)", "property": "Code NAF" },
@@ -59,7 +59,8 @@
           "Commissaire aux comptes titulaire",
           "Commissaire aux comptes suppléant",
           "Liquidateur",
-          "Mandataire ad hoc"
+          "Mandataire ad hoc",
+          "Représentant permanent"
         ],
         "element": { "tag": null, "label": "{Nom, prénoms}{Dénomination}" },
         "fields": [
@@ -83,7 +84,8 @@
               "Commissaire aux comptes titulaire",
               "Commissaire aux comptes suppléant",
               "Liquidateur",
-              "Mandataire ad hoc"
+              "Mandataire ad hoc",
+              "Représentant permanent"
             ],
             "property": "Qualité",
             "labelIsValue": true

@@ -68,6 +68,7 @@ describe('foldLabel', () => {
   it('ignores case, accents, spaces and a trailing colon', () => {
     expect(foldLabel('  Date de  NAISSANCE : ')).toBe('date de naissance');
     expect(foldLabel('Né(e) le')).toBe('ne(e) le');
+    expect(foldLabel('Numéro d’identification')).toBe(foldLabel("Numéro d'identification"));
   });
 });
 

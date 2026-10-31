@@ -132,6 +132,10 @@ describe('blockDraft', () => {
       values: values.map(([label, text]) => ({ label, field: f, unknown: false, text, anchor: at(0, 1), whole: true })),
     });
     expect(blockDraft(block([['Président', 'Président']]), model).links).toEqual([{ to: 'societe', label: 'Président de' }]);
+    // Named by the second part of its template, the element is anchored there.
+    const named = normalizeFormModel({ ...model, sections: model.sections.map((s) => (s.block ? { ...s, block: { ...s.block, element: { tag: null, label: '{Nom}{Dénomination}' } } } : s)) }).model!;
+    const company: FormBlock = { sectionId: 'dirigeants', index: 0, anchor: at(0, 9), values: [{ label: 'Dénomination', field: null, unknown: true, text: 'HOLDING EXEMPLE', anchor: at(30, 45), whole: true }] };
+    expect(blockDraft(company, named)).toMatchObject({ label: 'HOLDING EXEMPLE', nameAnchor: at(30, 45), nameText: 'HOLDING EXEMPLE' });
     expect(blockDraft(block([]), model).links).toEqual([{ to: 'societe', label: 'Qualité de' }]);
   });
 

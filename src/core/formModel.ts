@@ -76,11 +76,12 @@ export interface ModelIssue {
   subject?: string;
 }
 
-/** Case, accents, spaces and a trailing colon do not count. */
+/** Case, accents, spaces, the kind of apostrophe and a trailing colon do not count. */
 export function foldLabel(s: string): string {
   return s
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
+    .replace(/[’‘ʼ]/g, "'")
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/\s*:\s*$/, '')
