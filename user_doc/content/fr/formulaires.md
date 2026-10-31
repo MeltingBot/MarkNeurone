@@ -88,7 +88,7 @@ Le nom du modèle reprend le titre du formulaire. Le crayon ouvre de la même fa
 Certains formulaires administratifs sont imprimés avec des cases : la valeur est écrite dans la case et son libellé est imprimé dessous, plusieurs champs se partagent une ligne, et les rubriques sont des bandeaux en capitales. Lorsque le texte saisi a été ajouté par un logiciel par-dessus le formulaire vierge, dans une police à part, MarkNeurone le reconnaît et lit le formulaire d'après la position des valeurs :
 
 - chaque bandeau ouvre une rubrique, qui donne un seul élément ;
-- une valeur est rattachée au libellé imprimé sous sa case, ou à défaut au libellé placé à sa gauche ;
+- une valeur est rattachée au libellé imprimé sous sa case. Sans libellé juste sous la case, elle est rattachée au libellé terminé par deux-points placé à sa gauche (« Kilométrage inscrit au compteur : »), sinon au libellé le plus proche, dessous ou à gauche ;
 - les chiffres écrits case par case sont réunis, et huit chiffres d'un champ de type date donnent une date (jj/mm/aaaa) ;
 - jour, mois et année dans trois cases sont lus sans être proposés, et réunis dans un champ composé « Date » ;
 - une croix dans une case coche le libellé le plus proche de cette case. Les options cochées d'une rubrique sont proposées dans un champ « Cases cochées » ;
@@ -129,7 +129,7 @@ Une case vide ne veut pas toujours dire non : la question a pu être sautée, ou
 
 « Ajouter un champ composé » crée un champ fait d'autres champs, par exemple une adresse `{N° de la voie} {Type de voie} {Libellé de voie}` ou une date `{Jour}/{Mois}/{Année}`.
 
-Pour une rubrique en blocs ou en liste, cochez les autres rubriques vers lesquelles un lien sera proposé, et donnez son nom (par exemple « victime de »).
+Pour une rubrique en blocs ou en liste, cochez les autres rubriques vers lesquelles un lien sera proposé, et donnez son nom (par exemple « victime de »). Le nom peut reprendre une valeur du bloc entre accolades : `{Qualité} de` propose « Président de » pour le président et « Gérant de » pour le gérant.
 
 « Enregistrer » ajoute le modèle aux réglages, ou remplace celui qui était modifié, et ouvre le formulaire. « Exporter » produit le fichier JSON. Fermer l'éditeur sans enregistrer abandonne les modifications.
 
@@ -139,7 +139,7 @@ Le modèle des réglages et un fichier exporté sont deux copies distinctes. Imp
 
 Un modèle est un fichier JSON. MarkNeurone n'en fournit aucun : chaque service décrit les formulaires qu'il reçoit, avec l'éditeur ou à la main.
 
-Les libellés sont comparés sans tenir compte des majuscules, des accents, des espaces en trop ni des deux-points finaux. La valeur peut se trouver sous son libellé ou sur la même ligne après deux-points (« Nom : Camille ARNOUX »), y compris dans une liste à tirets (« - Date du dépôt : 21/09/2026 »).
+Les libellés sont comparés sans tenir compte des majuscules, des accents, des espaces en trop ni des deux-points finaux. La valeur peut se trouver sous son libellé ou sur la même ligne après deux-points (« Nom : Camille ARNOUX »), y compris dans une liste à tirets (« - Date du dépôt : 21/09/2026 »). Elle peut aussi se trouver à droite de son libellé, sur la même ligne, sans deux-points, lorsque le libellé est écrit dans une autre police que la valeur, comme dans un extrait Kbis (libellés en italique dans la colonne de gauche). Une valeur longue continue alors sur les lignes suivantes qui commencent dans la même colonne.
 
 Exemple :
 
@@ -201,18 +201,19 @@ Exemple :
 | `document.fields` | Informations générales, ajoutées comme propriétés de l'élément qui porte le document. Elles sont lues partout hors des blocs à libellés, y compris dans une rubrique de texte ou entre les objets d'un bloc libre |
 | `sections[].title` | Titre de la rubrique, tel qu'il figure dans le document. Une liste est acceptée pour plusieurs formulations |
 | `block.startsWith` | Libellé qui ouvre un nouveau bloc. `*` ouvre un bloc à chaque ligne commençant par un astérisque ou un tiret |
-| `block.element` | Tag et nom proposés pour l'élément du bloc. `{Libellé}` reprend la valeur d'un champ. `{Libellé\|date}` ne garde que la première date de la valeur |
+| `block.element` | Tag et nom proposés pour l'élément du bloc. `{Libellé}` reprend la valeur d'un champ, désigné par son libellé ou par le nom de sa propriété. `{Libellé\|date}` ne garde que la première date de la valeur |
 | `fields[].label` | Libellé du champ, ou liste de formulations |
 | `fields[].property` | Nom de la propriété créée. `type` vaut `text` (par défaut), `date`, `number` ou `boolean` |
 | `fields[].event` | La valeur est une date ou une période : elle devient un événement de l'élément, nommé selon ce modèle de nom |
 | `block.free` | Bloc sans libellés : son texte est proposé comme nom d'élément, et les paires « Clé : valeur » qu'il contient comme propriétés. Un bloc commence à chaque ligne à puce, à la première ligne sous un libellé (« Objets perdus ») et à chaque ligne précédée d'un espace vide. Une ligne qui suit directement la précédente continue le même bloc |
-| `block.links` | Liens proposés vers les éléments créés depuis la rubrique indiquée par `to` |
+| `block.links` | Liens proposés vers les éléments créés depuis la rubrique indiquée par `to`. Le nom du lien peut reprendre une valeur du bloc : `"{Qualité} de"` donne « Président de » |
 | `text` | Rubrique de texte libre : rien n'y est proposé, les suggestions habituelles s'y appliquent. Avec `"note": true`, tout son texte est proposé pour la note de l'élément qui porte le document. Avec `property`, comme propriété du document sous ce nom |
 | `documentLink` | Nom du lien proposé de chaque élément créé vers l'élément qui porte le document |
 | `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF |
 | `fields[].offer` | `false` : le champ est lu, pour le nom ou un champ composé, mais pas proposé |
 | `fields[].value` | Champ composé d'autres champs, nommé par `property` : `"{Jour}/{Mois}/{Année}"` |
 | `fields[].checks` | `true` : formulaire à cases, les options cochées de la rubrique, nommées par `property` |
+| `fields[].labelIsValue` | `true` : le libellé imprimé est la valeur. Pour une qualité écrite seule sur sa ligne, qui ouvre un bloc (« Président », « Gérant ») : le champ liste les qualités possibles, que `block.startsWith` reprend |
 
 À l'import, les parties invalides du modèle sont écartées et nommées dans un message.
 

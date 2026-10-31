@@ -89,6 +89,8 @@ interface Piece {
   item: number;
   /** Where the item's string starts in the line text. */
   at: number;
+  /** Position on the page, in PDF units. */
+  x: number;
 }
 
 interface Line {
@@ -100,6 +102,8 @@ interface Line {
   to: number;
   text: string;
   pieces: Piece[];
+  /** Font of each piece. */
+  pieceFonts: string[];
   fonts: Set<string>;
   /** Font size of its first item. */
   size: number;
@@ -128,6 +132,7 @@ function pageLines(pageNumber: number, data: PageData): Line[] {
     group.sort((a, b) => a.t[4] - b.t[4]);
     let raw = '';
     const pieces: Piece[] = [];
+    const pieceFonts: string[] = [];
     const fonts = new Set<string>();
     let prevEnd: number | null = null;
     for (const p of group) {
@@ -136,14 +141,15 @@ function pageLines(pageNumber: number, data: PageData): Line[] {
         const gap = prevEnd === null ? Infinity : p.t[4] - prevEnd;
         if (gap > sizeOf(p.t) * 0.15 && !/\s$/.test(raw) && !/^\s/.test(str)) raw += ' ';
       }
-      pieces.push({ item: p.item, at: raw.length });
+      pieces.push({ item: p.item, at: raw.length, x: p.t[4] });
+      pieceFonts.push(p.it.fontName ?? '');
       raw += str;
       prevEnd = typeof p.it.width === 'number' ? p.t[4] + p.it.width : null;
       if (p.it.fontName) fonts.add(p.it.fontName);
     }
     const from = raw.length - raw.trimStart().length;
     const to = raw.trimEnd().length;
-    return { page: pageNumber, y: group[0].t[5], raw, from, to, text: raw.slice(from, to), pieces, fonts, size: sizeOf(group[0].t) };
+    return { page: pageNumber, y: group[0].t[5], raw, from, to, text: raw.slice(from, to), pieces, pieceFonts, fonts, size: sizeOf(group[0].t) };
   });
 }
 
@@ -268,6 +274,8 @@ interface LabelHit {
   /** Value on the same line, after "Label :". */
   inline: Span | null;
   opensBlock: boolean;
+  /** Label and value side by side in two columns: the number of pieces of the label. */
+  column?: number;
 }
 
 /** Labels a line may be, with what each means. */
@@ -288,9 +296,28 @@ function labelIndex(fields: FormField[], startsWith: string[] = []): Map<string,
   return index;
 }
 
+/** The value right of a label of `pieces` pieces, from its first non blank character. */
+function columnValue(line: Line, pieces: number): Span {
+  const at = line.pieces[pieces].at;
+  const rest = line.raw.slice(at);
+  return { line, from: at + rest.length - rest.trimStart().length, to: line.to };
+}
+
+/** Whether the first `pieces` pieces and the rest of the line share no font: a label column, then its value. */
+function fontChange(line: Line, pieces: number): boolean {
+  const head = new Set(line.pieceFonts.slice(0, pieces));
+  return !head.has('') && line.pieceFonts.slice(pieces).every((f) => f && !head.has(f));
+}
+
 function matchLabel(line: Line, index: Map<string, LabelEntry>): LabelHit | null {
   const exact = index.get(foldLabel(line.text));
   if (exact) return { label: line.text, field: exact.field, inline: null, opensBlock: exact.opensBlock };
+  // "Label      value" in two columns, without a colon: told by the change of font.
+  for (let k = 1; k < line.pieces.length; k++) {
+    const head = line.raw.slice(0, line.pieces[k].at).trim();
+    const entry = index.get(foldLabel(head));
+    if (entry && fontChange(line, k)) return { label: head.replace(/\s*:\s*$/, ''), field: entry.field, inline: columnValue(line, k), opensBlock: entry.opensBlock, column: k };
+  }
   // "- Label : value" in a list reads as "Label : value".
   const m = INLINE.exec(line.text.replace(BULLET_LINE, ''));
   if (!m) return null;
@@ -397,28 +424,43 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
   // font only is an unknown label, one in a title font only an unknown section.
   // A font counts for what it is used most: a few values written like labels
   // (a code in bold) do not make the labels' font a value font.
-  const titleFonts = new Set<string>();
+  const asTitle = new Map<string, number>();
   const asLabel = new Map<string, number>();
   const asValue = new Map<string, number>();
   const bump = (counts: Map<string, number>, fonts: Set<string>) => fonts.forEach((f) => counts.set(f, (counts.get(f) ?? 0) + 1));
   const allLabels = new Map<string, LabelEntry>([...docIndex, ...[...blockIndex.values()].flatMap((m) => [...m])]);
   lines.forEach((line, i) => {
-    if (sectionOf(line)) line.fonts.forEach((f) => titleFonts.add(f));
+    if (sectionOf(line)) bump(asTitle, line.fonts);
     else if (matchLabel(line, allLabels)) {
+      const { column } = matchLabel(line, allLabels)!;
+      if (column) {
+        // Only the label's column is in the label font.
+        bump(asLabel, new Set(line.pieceFonts.slice(0, column)));
+        bump(asValue, new Set(line.pieceFonts.slice(column)));
+        return;
+      }
       bump(asLabel, line.fonts);
       const next = lines[i + 1];
       if (next && !sectionOf(next) && !matchLabel(next, allLabels)) bump(asValue, next.fonts);
     }
   });
   const labelFonts = new Set([...asLabel].filter(([f, n]) => n > (asValue.get(f) ?? 0)).map(([f]) => f));
-  for (const f of [...titleFonts]) if (labelFonts.has(f) || asValue.has(f)) titleFonts.delete(f);
+  // A value now and then in the titles' font (a name in bold) leaves it a title font.
+  const titleFonts = new Set([...asTitle].filter(([f, n]) => !labelFonts.has(f) && n > (asValue.get(f) ?? 0)).map(([f]) => f));
   const onlyIn = (line: Line, fonts: Set<string>) => line.fonts.size > 0 && [...line.fonts].every((f) => fonts.has(f));
+  /** An unknown label in a column of the label font, its value right of it: the number of pieces of the label. */
+  const labelColumn = (line: Line): number | null => {
+    const k = line.pieceFonts.findIndex((f) => !labelFonts.has(f));
+    if (k <= 0 || !fontChange(line, k)) return null;
+    return /\p{L}/u.test(line.raw.slice(0, line.pieces[k].at)) ? k : null;
+  };
 
   const reading: FormReading = { document: [], blocks: [] };
   let section: FormSection | null = null;
   let block: FormBlock | null = null;
   let freeSpans: Span[] | null = null;
-  let pending: { label: string; field: FormField | null; unknown: boolean; spans: Span[]; doc?: true; listed?: true } | null = null;
+  /** `column`: x of a value read right of its label; its next lines go on with it only from there. */
+  let pending: { label: string; field: FormField | null; unknown: boolean; spans: Span[]; doc?: true; listed?: true; column?: number } | null = null;
   /** In a free section, a label was just read: the next line starts an item. */
   let afterLabel = false;
   const counts = new Map<string, number>();
@@ -442,7 +484,16 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     spans: hit.inline ? [hit.inline] : [],
     doc: true as const,
     ...(BULLET_LINE.test(line.text) ? { listed: true as const } : {}),
+    ...(hit.column ? { column: line.pieces[hit.column].x } : {}),
   });
+  /** A line out of the value's column (page footer, signature): not part of the value. */
+  const outOfColumn = (line: Line) => pending?.column !== undefined && Math.abs(line.pieces[0].x - pending.column) > line.size * 2;
+  /** The label itself as value ("Président"): read at once. */
+  const labelAsValue = (hit: LabelHit, line: Line, doc?: true) => {
+    const span: Span = hit.inline || hit.column ? { line, from: line.from, to: line.from + hit.label.length } : whole(line);
+    pending = { label: hit.label, field: hit.field, unknown: false, spans: [span], ...(doc ? { doc } : {}) };
+    closeValue();
+  };
   const closeBlock = () => {
     closeValue();
     if (block && freeSpans) {
@@ -485,9 +536,10 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
       const hit = matchLabel(line, docIndex);
       if (hit) {
         closeValue();
-        pending = docValue(hit, line);
+        if (hit.field?.labelIsValue) labelAsValue(hit, line, true);
+        else pending = docValue(hit, line);
       } else if (pending && !pending.spans.length) pending.spans.push(whole(line));
-      else if (onlyIn(line, labelFonts) || (pending?.listed && BULLET_LINE.test(line.text))) closeValue();
+      else if (onlyIn(line, labelFonts) || labelColumn(line) !== null || outOfColumn(line) || (pending?.listed && BULLET_LINE.test(line.text))) closeValue();
       else if (pending) pending.spans.push(whole(line));
       continue;
     }
@@ -538,7 +590,8 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     if (hit) {
       if (hit.opensBlock || !block) openBlock(line);
       else closeValue();
-      pending = { label: hit.label, field: hit.field, unknown: false, spans: hit.inline ? [hit.inline] : [] };
+      if (hit.field?.labelIsValue) labelAsValue(hit, line);
+      else pending = { label: hit.label, field: hit.field, unknown: false, spans: hit.inline ? [hit.inline] : [], ...(hit.column ? { column: line.pieces[hit.column].x } : {}) };
       continue;
     }
     // The line after a label is its value, whatever its font.
@@ -551,14 +604,25 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
       if (block) pending = { label: line.text, field: null, unknown: true, spans: [] };
       continue;
     }
+    const column = labelColumn(line);
+    if (column !== null) {
+      closeValue();
+      if (block) pending = { label: line.raw.slice(0, line.pieces[column].at).trim(), field: null, unknown: true, spans: [columnValue(line, column)], column: line.pieces[column].x };
+      continue;
+    }
+    if (outOfColumn(line)) {
+      closeValue();
+      continue;
+    }
     if (pending) pending.spans.push(whole(line));
   }
   closeBlock();
   return reading;
 }
 
-/** Value of a block for a label of the model (element name templates). */
+/** Value of a block for a label of the model, or else the property of a field (element name templates). */
 export function blockValue(block: FormBlock, label: string): string | undefined {
   const key = foldLabel(label);
-  return block.values.find((v) => foldLabel(v.label) === key || v.field?.labels.some((l) => foldLabel(l) === key))?.text;
+  const byLabel = block.values.find((v) => foldLabel(v.label) === key || v.field?.labels.some((l) => foldLabel(l) === key));
+  return (byLabel ?? block.values.find((v) => v.field?.property && foldLabel(v.field.property) === key))?.text;
 }

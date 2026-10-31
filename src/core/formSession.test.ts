@@ -106,6 +106,35 @@ describe('blockDraft', () => {
     ]);
   });
 
+  it('fills a link name with the values of the block', () => {
+    const model = normalizeFormModel({
+      name: 'Extrait',
+      signature: ['Extrait'],
+      sections: [
+        { id: 'societe', title: 'Société', block: { startsWith: 'Dénomination', element: { tag: null, label: '{Dénomination}' }, fields: [{ label: 'Dénomination', property: 'Dénomination' }] } },
+        {
+          id: 'dirigeants',
+          title: 'Dirigeants',
+          block: {
+            startsWith: ['Président', 'Gérant'],
+            element: { tag: null, label: '{Nom}' },
+            fields: [{ label: ['Président', 'Gérant'], property: 'Qualité', labelIsValue: true }, { label: 'Nom', property: 'Nom' }],
+            links: [{ to: 'societe', label: '{Qualité} de' }],
+          },
+        },
+      ],
+    }).model!;
+    const f = model.sections[1].block!.fields[0];
+    const block = (values: [string, string][]): FormBlock => ({
+      sectionId: 'dirigeants',
+      index: 0,
+      anchor: at(0, 1),
+      values: values.map(([label, text]) => ({ label, field: f, unknown: false, text, anchor: at(0, 1), whole: true })),
+    });
+    expect(blockDraft(block([['Président', 'Président']]), model).links).toEqual([{ to: 'societe', label: 'Président de' }]);
+    expect(blockDraft(block([]), model).links).toEqual([{ to: 'societe', label: 'Qualité de' }]);
+  });
+
   it('names a free block by what comes before its pairs, and offers the pairs', () => {
     const d = blockDraft(OBJECT, MODEL);
     expect(d.label).toBe('Véhicule utilitaire');

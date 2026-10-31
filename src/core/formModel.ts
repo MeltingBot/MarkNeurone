@@ -24,6 +24,8 @@ export interface FormField {
   value?: string;
   /** Positional forms: the options checked by a cross in the section. */
   checks?: true;
+  /** The printed label itself is the value: a role on a line of its own ("Président") that opens a block. */
+  labelIsValue?: true;
 }
 
 export interface FormBlockDef {
@@ -33,6 +35,7 @@ export interface FormBlockDef {
   fields: FormField[];
   /** No labels: the block's text is offered as is. */
   free: boolean;
+  /** Links to the blocks of another section; the label may hold values of the block: "{Qualité} de". */
   links: { to: string; label: string }[];
 }
 
@@ -116,6 +119,7 @@ function field(raw: unknown, section: string | undefined, dropped: ModelIssue[])
     return null;
   }
   const type = TYPES.find((t) => t === f.type);
+  const labelIsValue = f.labelIsValue === true && !!property && !value && !checks;
   return {
     labels,
     ...(property ? { property } : {}),
@@ -124,6 +128,7 @@ function field(raw: unknown, section: string | undefined, dropped: ModelIssue[])
     ...(offer ? { offer: false as const } : {}),
     ...(value ? { value } : {}),
     ...(checks && property ? { checks: true as const } : {}),
+    ...(labelIsValue ? { labelIsValue: true as const } : {}),
   };
 }
 

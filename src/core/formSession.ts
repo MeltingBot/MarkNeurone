@@ -115,6 +115,13 @@ function freeName(text: string): string {
   return name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 3).trimEnd()}...` : name;
 }
 
+/** A link name holding values of the block ("{Qualité} de"); without its values, the template unbraced. */
+function linkLabel(template: string, valueOf: (label: string) => string | undefined): string {
+  const used = [...template.matchAll(/\{([^}|]+)/g)].map((m) => m[1].trim());
+  if (used.length && used.every((u) => valueOf(u) === undefined)) return template.replace(/\|date\}/g, '}').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+  return fillTemplate(template, valueOf) || template;
+}
+
 /** The sheet of a block, with its defaults. */
 export function blockDraft(block: FormBlock, model: FormModel): BlockDraft {
   const section = model.sections.find((s) => s.id === block.sectionId)!;
@@ -135,7 +142,7 @@ export function blockDraft(block: FormBlock, model: FormModel): BlockDraft {
       rows.push({ id: `k${i}`, kind: 'property', key: p.key, text: p.value, anchor: p.anchor ?? block.free!.anchor, type: 'text', checked: true }),
     );
   }
-  return { key: blockKey(block), sectionId: block.sectionId, index: block.index, label, tag: def.element.tag, nameAnchor, nameText, rows, links: def.links };
+  return { key: blockKey(block), sectionId: block.sectionId, index: block.index, label, tag: def.element.tag, nameAnchor, nameText, rows, links: def.links.map((l) => ({ ...l, label: linkLabel(l.label, valueOf) })) };
 }
 
 /** Fields of the document: properties of the element carrying it. */

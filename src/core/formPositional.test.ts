@@ -10,7 +10,7 @@ import { pdfPageText } from './pageText.ts';
 // under the boxes (P, size 6), empty boxes as a symbol (S). The filled text
 // (F, size 9) and the crosses come after the printed form, as when software
 // writes over a blank form.
-type Item = [str: string, x: number, y: number, font: 'B' | 'P' | 'S' | 'F', size?: number];
+type Item = [str: string, x: number, y: number, font: 'B' | 'P' | 'S' | 'F' | 'T', size?: number];
 const BOX = '';
 const PRINTED: Item[] = [
   ['DEMANDE D’INSCRIPTION FICTIVE', 100, 800, 'B', 13],
@@ -143,6 +143,36 @@ describe('positional forms', () => {
     };
     expect(at('Numéro de série')).toBe('SN-48213-B');
     expect(at('Date d’achat')).toBe('21102026');
+  });
+
+  it('takes a label ending with a colon left of a box with no label under it', () => {
+    // The label of the next line is close under the box, but not right under it.
+    const p = page([
+      ['MATÉRIEL', 34, 740, 'B'],
+      ['Marque', 40, 700, 'P'],
+      ['Kilométrage au compteur :', 40, 680, 'P', 8],
+      ['Présence du certificat :', 40, 665, 'P', 8],
+      ['EXEMPLAR', 40, 713, 'F'],
+      ['48 215', 150, 681, 'F'],
+    ]);
+    const model = normalizeFormModel({
+      name: 'Fiche',
+      signature: ['MATÉRIEL'],
+      layout: 'positional',
+      sections: [{ id: 'm', title: 'MATÉRIEL', block: { element: { tag: null, label: '{Marque}' }, fields: [{ label: 'Marque', property: 'Marque' }, { label: 'Kilométrage au compteur', property: 'Kilométrage' }] } }],
+    }).model!;
+    expect(readForm([p], model).blocks[0].values.map((v) => [v.field?.property, v.text])).toEqual([
+      ['Marque', 'EXEMPLAR'],
+      ['Kilométrage', '48 215'],
+    ]);
+  });
+});
+
+describe('filled fonts', () => {
+  it('splits the file where the most words lie on each side, past a title alone in its font', () => {
+    // The form's title is the only text in its font, at the top of the file.
+    const p = page([['TITRE', 100, 825, 'T', 12], ['DU FORMULAIRE', 100, 812, 'T', 12], ...PRINTED, ...FILLED]);
+    expect([...new Set(positionalLayout([p]).filled.map((w) => w.font))]).toEqual(['F']);
   });
 });
 

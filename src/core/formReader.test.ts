@@ -404,3 +404,135 @@ describe('keyValuePairs', () => {
     ]);
   });
 });
+
+describe('labels and values in two columns', () => {
+  // Extract of a register: labels in italics (I) on the left, values in roman (R)
+  // on the right of the same line, roles in bold italics (B) on a line of their own.
+  const KBIS: FormModel = normalizeFormModel({
+    name: 'Extrait',
+    signature: ['EXTRAIT'],
+    document: { fields: [{ label: 'Code de vérification', property: 'Code de vérification' }] },
+    sections: [
+      {
+        id: 'societe',
+        title: 'IDENTIFICATION',
+        block: {
+          startsWith: 'Immatriculation au RCS, numéro',
+          element: { tag: 'Société', label: '{Dénomination ou raison sociale}' },
+          fields: [
+            { label: 'Immatriculation au RCS, numéro', property: 'RCS' },
+            { label: 'Dénomination ou raison sociale', property: 'Dénomination' },
+            { label: 'Activités principales', property: 'Activités' },
+            { label: 'Adresse du siège', property: 'Adresse' },
+          ],
+        },
+      },
+      {
+        id: 'dirigeants',
+        title: 'GESTION',
+        block: {
+          startsWith: ['Président', 'Directeur général'],
+          element: { tag: null, label: '{Nom, prénoms}{Dénomination}' },
+          fields: [
+            { label: ['Président', 'Directeur général'], property: 'Qualité', labelIsValue: true },
+            { label: 'Nom, prénoms', property: 'Nom' },
+            { label: 'Dénomination', property: 'Dénomination' },
+          ],
+          links: [{ to: 'societe', label: '{Qualité} de' }],
+        },
+      },
+    ],
+  }).model!;
+
+  type Cell = [string, string, number?];
+  /** One line per entry: cells [text, font, x]. */
+  function columns(lines: Cell[][]): FormPageInput {
+    const items: FormTextItem[] = [];
+    lines.forEach((cells, i) => {
+      for (const [str, font, x] of cells) items.push({ str, transform: [SIZE, 0, 0, SIZE, x ?? 60, 760 - i * 14], width: str.length * SIZE * 0.5, fontName: font, hasEOL: false });
+    });
+    return { items, height: HEIGHT };
+  }
+  const row = (label: string, value: string, x = 60): Cell[] => [[label, 'I', x], [value, 'R', 240]];
+
+  const P = columns([
+    [['EXTRAIT', 'T']],
+    [['Code de vérification : XK42', 'R']],
+    [['IDENTIFICATION', 'T']],
+    row('Immatriculation au RCS, numéro', '000 000 018 R.C.S. Exemple'),
+    row('Dénomination ou raison sociale', 'ATELIER EXEMPLE'),
+    row('Capital social', '1 000,00 Euros'),
+    row('Activités principales', 'Réparation de véhicules.'),
+    [['Vente de pièces.', 'R', 240]],
+    row('Adresse du siège', '1 rue de la Forge 00000 Exemple'),
+    [['GESTION', 'T']],
+    [['Président', 'B']],
+    row('Nom, prénoms', 'MARTIN Paul', 80),
+    row('Nationalité', 'Française', 80),
+    [['Directeur général', 'B']],
+    row('Dénomination', 'HOLDING EXEMPLE', 80),
+  ]);
+
+  it('reads the value right of its label, a long value over the next lines', () => {
+    const r = readForm([P], KBIS);
+    expect(r.document.map((v) => [v.label, v.text])).toEqual([['Code de vérification', 'XK42']]);
+    const s = r.blocks[0];
+    expect(blockValue(s, 'Immatriculation au RCS, numéro')).toBe('000 000 018 R.C.S. Exemple');
+    expect(blockValue(s, 'Dénomination ou raison sociale')).toBe('ATELIER EXEMPLE');
+    expect(blockValue(s, 'Activités principales')).toBe('Réparation de véhicules. Vente de pièces.');
+    expect(blockValue(s, 'Adresse du siège')).toBe('1 rue de la Forge 00000 Exemple');
+    const v = s.values.find((x) => x.label === 'Dénomination ou raison sociale')!;
+    expect(pdfPageText(P.items).text.slice(v.anchor.start, v.anchor.end)).toBe('ATELIER EXEMPLE');
+  });
+
+  it('offers a label missing from the model, in the label font, with its own value', () => {
+    const unknown = readForm([P], KBIS).blocks[0].values.find((x) => x.unknown)!;
+    expect([unknown.label, unknown.text]).toEqual(['Capital social', '1 000,00 Euros']);
+  });
+
+  it('keeps the role that opens a block as its value', () => {
+    const r = readForm([P], KBIS);
+    const people = r.blocks.filter((b) => b.sectionId === 'dirigeants');
+    expect(people.map((b) => [blockValue(b, 'Qualité'), blockValue(b, 'Nom, prénoms') ?? blockValue(b, 'Dénomination')])).toEqual([
+      ['Président', 'MARTIN Paul'],
+      ['Directeur général', 'HOLDING EXEMPLE'],
+    ]);
+    const role = people[0].values[0];
+    expect(pdfPageText(P.items).text.slice(role.anchor.start, role.anchor.end)).toBe('Président');
+  });
+
+  it('still tells an unknown section when a value is written in the titles\' font', () => {
+    const p = columns([
+      [['EXTRAIT', 'T']],
+      [['IDENTIFICATION', 'T']],
+      row('Immatriculation au RCS, numéro', '000 000 018 R.C.S. Exemple'),
+      [['Dénomination ou raison sociale', 'I', 60], ['ATELIER EXEMPLE', 'T', 240]],
+      [['GESTION', 'T']],
+      [['Président', 'B']],
+      row('Nom, prénoms', 'MARTIN Paul', 80),
+      [['MENTIONS', 'T']],
+      row('- Mention n° 1 du 01/01/2026', 'Transfert du siège'),
+    ]);
+    const r = readForm([p], KBIS);
+    expect(blockValue(r.blocks[0], 'Dénomination ou raison sociale')).toBe('ATELIER EXEMPLE');
+    expect(r.blocks[1].values.map((v) => v.label)).toEqual(['Président', 'Nom, prénoms']);
+  });
+
+  it('ends a value at a line out of its column: a page footer, a signature', () => {
+    const p = columns([
+      [['EXTRAIT', 'T']],
+      [['IDENTIFICATION', 'T']],
+      row('Immatriculation au RCS, numéro', '000 000 018 R.C.S. Exemple'),
+      row('Activités principales', 'Réparation de véhicules.'),
+      [['Vente de pièces.', 'R', 240]],
+      [['R.C.S. Exemple - 18/10/2026 page 1/2', 'R', 60]],
+      [['Le Greffier', 'R', 450]],
+    ]);
+    expect(blockValue(readForm([p], KBIS).blocks[0], 'Activités principales')).toBe('Réparation de véhicules. Vente de pièces.');
+  });
+
+  it('does not split a line written in one font', () => {
+    const p = columns([[['EXTRAIT', 'T']], [['GESTION', 'T']], [['Président', 'B']], [['Nom, prénoms', 'R'], ['MARTIN Paul', 'R', 240]]]);
+    expect(blockValue(readForm([p], KBIS).blocks[0], 'Nom, prénoms')).toBeUndefined();
+  });
+});

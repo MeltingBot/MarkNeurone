@@ -23,6 +23,8 @@ export interface DraftField {
   type: DraftFieldType;
   /** Composed field: its value made of other fields, "{Jour}/{Mois}/{Année}". */
   template?: string;
+  /** The printed label is the value, kept from an existing model. */
+  labelIsValue?: true;
 }
 
 export interface DraftSection {
@@ -227,7 +229,7 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
     if (f.template !== undefined) return { property: f.property.trim(), value: f.template.trim(), ...(f.type === 'date' || f.type === 'number' || f.type === 'boolean' ? { type: f.type } : {}) };
     return f.type === 'event'
       ? { label: labelOf(f), event: eventName ?? `{${f.label}}` }
-      : { label: labelOf(f), property: f.property.trim(), ...(f.type !== 'text' ? { type: f.type } : {}) };
+      : { label: labelOf(f), property: f.property.trim(), ...(f.type !== 'text' ? { type: f.type } : {}), ...(f.labelIsValue ? { labelIsValue: true } : {}) };
   };
   const docField = (f: DraftField) => field(f.type === 'event' ? { ...f, type: 'date' } : f);
   const documentFields = [...d.header, ...d.sections.filter((s) => s.kind === 'document').flatMap((s) => s.fields)].filter(used).map(docField);
@@ -247,7 +249,8 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
         return {
           ...base,
           block: {
-            startsWith: s.startsWith,
+            // The opening label with its other wordings ("Président", "Gérant").
+            startsWith: s.fields.find((f) => f.label === s.startsWith && f.type !== 'skip')?.aliases?.length ? labelOf(s.fields.find((f) => f.label === s.startsWith)!) : s.startsWith,
             element: { tag: s.tag.trim() || null, label: s.nameTemplate.trim() || null },
             fields: s.fields.filter(used).map((f) => field(f, first ? `{${first}}` : undefined)),
             links,
@@ -268,6 +271,7 @@ export function draftFromModel(m: FormModel): FormDraft {
     property: f.property ?? f.labels[0],
     type: f.offer === false ? 'read' : f.checks ? 'checks' : f.event ? 'event' : (f.type ?? 'text'),
     ...(f.value ? { template: f.value } : {}),
+    ...(f.labelIsValue ? { labelIsValue: true as const } : {}),
   });
   return {
     id: m.id,
