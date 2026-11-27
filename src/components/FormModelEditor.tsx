@@ -250,7 +250,7 @@ export function FormModelEditor(p: Props) {
         ? h('button', { type: 'button', onClick: p.onNextUnread, title: t('model_unread_next'), className: `${S.HINT} text-warning hover:underline` }, t('model_unread', { count: p.unread }))
         : null,
       reviewing
-        ? h('div', { className: 'space-y-1.5' },
+        ? h('div', { className: 'space-y-1.5 max-h-48 overflow-y-auto' },
             h('div', { className: S.SMALL_LABEL }, t('model_review_heading')),
             taken.map((pt) =>
               h('div', { key: `${pt.kind}:${pt.text}`, className: 'flex items-center gap-2' },

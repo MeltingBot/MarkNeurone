@@ -334,6 +334,7 @@
   "model_review_title": "Titre",
   "model_review_signature": "Première page",
   "model_review_ignore": "Non signalé",
+  "model_review_empty": "Valeur ignorée",
   "model_review_label": "Libellé",
   "model_review_remove": "Retirer du modèle",
   "model_close": "Fermer l'éditeur de modèle",

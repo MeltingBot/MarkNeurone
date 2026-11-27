@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { applyLineAction, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
+import { applyLineAction, withDocumentTexts, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
 
 // Fictional form: titles in font T (larger), labels in L, values in V.
 type Row = [string, 'T' | 'L' | 'V'];
@@ -203,6 +203,22 @@ describe('lines of the page qualified in the editor', () => {
     expect(removed.ignore).toEqual([]);
     expect(removed.sections.map((s) => s.title)).toEqual(['Personnes', 'Récit']);
     expect(removed.sections[0].fields).toEqual([]);
+  });
+
+  it('lists what a draft made from the document copied from it, not what the model already had', () => {
+    const detected: FormDraft = {
+      ...base,
+      empty: ['Non renseigné'],
+      header: [...base.header, { label: 'Tél : 06 12 34 56 78', property: 'Tél : 06 12 34 56 78', type: 'text' }, { label: '', property: 'Date', type: 'date', template: '{Jour}/{Mois}' }],
+    };
+    const fresh = withDocumentTexts(detected, detected);
+    expect(pageTexts(fresh).map((p) => `${p.kind}:${p.text}`)).toEqual([
+      'signature:Fiche', 'empty:Non renseigné', 'title:Personnes', 'title:Récit', 'label:Référence', 'label:Tél : 06 12 34 56 78',
+    ]);
+    // Profession is unused: not exported, so not listed until turned on.
+    const changed = withDocumentTexts(detected, detected, base);
+    expect(pageTexts(changed).map((p) => `${p.kind}:${p.text}`)).toEqual(['empty:Non renseigné', 'label:Tél : 06 12 34 56 78']);
+    expect(withDocumentTexts(base, base, base)).toBe(base);
   });
 
   it('no longer lists a text the user changed or turned off', () => {

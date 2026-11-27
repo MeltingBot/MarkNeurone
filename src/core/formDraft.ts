@@ -621,8 +621,28 @@ export function applyLineAction(draft: FormDraft, target: LineTarget, action: Li
 
 /** A text of the document copied into the model by a click: a name or an address may have been clicked by mistake. */
 export interface PageText {
-  kind: 'signature' | 'ignore' | 'title' | 'label';
+  kind: 'signature' | 'ignore' | 'empty' | 'title' | 'label';
   text: string;
+}
+
+/**
+ * The draft with the texts a draft made from the document copied from it
+ * (`detected`: first page texts, empty values, titles, labels) marked for
+ * review, but those already in `known` (the model being changed, reviewed
+ * when it was saved).
+ */
+export function withDocumentTexts(draft: FormDraft, detected: FormDraft, known?: FormDraft): FormDraft {
+  const textsOf = (d: FormDraft): PageText[] => [
+    ...d.signature.map((text) => ({ kind: 'signature' as const, text })),
+    ...d.empty.map((text) => ({ kind: 'empty' as const, text })),
+    ...d.sections.map((s) => ({ kind: 'title' as const, text: s.title })),
+    ...[...d.header, ...d.sections.flatMap((s) => s.fields)].filter((f) => f.template === undefined && f.label.trim()).map((f) => ({ kind: 'label' as const, text: f.label })),
+  ];
+  const old = known ? textsOf(known) : [];
+  const mine = draft.fromPage ?? [];
+  const added = textsOf(detected).filter((p, i, all) =>
+    ![...old, ...mine, ...all.slice(0, i)].some((o) => o.kind === p.kind && sameText(o.text, p.text)));
+  return added.length ? { ...draft, fromPage: [...mine, ...added] } : draft;
 }
 
 const sameText = (a: string, b: string) => foldLabel(a) === foldLabel(b);
@@ -633,6 +653,7 @@ export function pageTexts(d: FormDraft): PageText[] {
   return (d.fromPage ?? []).filter((p) => {
     if (p.kind === 'signature') return d.signature.some((s) => sameText(s, p.text));
     if (p.kind === 'ignore') return (d.ignore ?? []).some((s) => sameText(s, p.text));
+    if (p.kind === 'empty') return d.empty.some((s) => sameText(s, p.text));
     if (p.kind === 'title') return d.sections.some((s) => sameText(s.title, p.text));
     return [...d.header, ...d.sections.flatMap((s) => s.fields)].some((f) => used(f) && (sameText(f.label, p.text) || sameText(f.property, p.text)));
   });
@@ -643,6 +664,7 @@ export function withoutPageText(d: FormDraft, p: PageText): FormDraft {
   const fromPage = (d.fromPage ?? []).filter((o) => o !== p);
   if (p.kind === 'signature') return { ...d, fromPage, signature: d.signature.filter((s) => !sameText(s, p.text)) };
   if (p.kind === 'ignore') return { ...d, fromPage, ignore: (d.ignore ?? []).filter((s) => !sameText(s, p.text)) };
+  if (p.kind === 'empty') return { ...d, fromPage, empty: d.empty.filter((s) => !sameText(s, p.text)) };
   if (p.kind === 'title') return { ...d, fromPage, sections: d.sections.filter((s) => !sameText(s.title, p.text)) };
   const keep = (f: DraftField) => !sameText(f.label, p.text) && !sameText(f.property, p.text);
   return {

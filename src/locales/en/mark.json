@@ -334,6 +334,7 @@
   "model_review_title": "Title",
   "model_review_signature": "First page",
   "model_review_ignore": "Not reported",
+  "model_review_empty": "Empty value",
   "model_review_label": "Label",
   "model_review_remove": "Remove from the model",
   "model_close": "Close the model editor",

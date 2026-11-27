@@ -58,7 +58,7 @@ import { FormModelsPanel } from './FormModelsPanel.tsx';
 import { widgetsOf } from '../core/formPositional.ts';
 import { downloadModel, readModelFile, removeModel, storeModel } from '../services/formModelFiles.ts';
 import type { ModelIssue } from '../core/formModel.ts';
-import { applyLineAction, readableModel, draftFromModel, draftFromPages, draftToRaw, lineActions, withDetected, type FormDraft, type LineAction } from '../core/formDraft.ts';
+import { applyLineAction, readableModel, withDocumentTexts, draftFromModel, draftFromPages, draftToRaw, lineActions, withDetected, type FormDraft, type LineAction } from '../core/formDraft.ts';
 import { normalizeFormModel, type FormModel } from '../core/formModel.ts';
 import { handOverView, isElement, readerDocument, readerWindow, takeView } from '../services/readerWindow.ts';
 
@@ -2029,7 +2029,9 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
   /** A new model from the document's fonts, or the open model with the labels it lacks. */
   const editModel = (model: FormModel | null) => {
     const detected = draftFromPages(formPages, model?.name ?? '');
-    let next = model ? withDetected(draftFromModel(model), detected) : detected;
+    // What the draft copied from the document is reviewed before the model is saved or exported.
+    const known = model ? draftFromModel(model) : undefined;
+    let next = withDocumentTexts(known ? withDetected(known, detected) : detected, detected, known);
     if (!model) {
       const taken = new Set(getSettings().formModels.map((m) => m.id));
       let id = next.id;
