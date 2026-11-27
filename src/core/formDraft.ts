@@ -55,6 +55,8 @@ export interface FormDraft {
   empty: string[];
   /** Beginnings of lines not reported as unread. */
   ignore?: string[];
+  /** Texts taken from the document by a click on a line, to review before export (not part of the model). */
+  fromPage?: PageText[];
   documentLink: string;
   /** Fields before the first title: always the document's. */
   header: DraftField[];
@@ -606,6 +608,55 @@ export function readableModel(d: FormDraft): FormModel | null {
  * makes its section one of blocks; an ignored line is no longer reported.
  */
 export function applyLineAction(draft: FormDraft, target: LineTarget, action: LineAction): FormDraft {
+  const next = qualifyLine(draft, target, action);
+  if (next === draft) return draft;
+  const text = action === 'signature' ? target.text.trim()
+    : action === 'ignore' ? ignoredStart(target.text)
+      : action === 'title' ? target.text.trim().replace(/\s*:\s*$/, '')
+        : target.label ?? labelOfLine(target.text);
+  const kind: PageText['kind'] = action === 'opensBlock' ? 'label' : action;
+  const known = (draft.fromPage ?? []).some((p) => p.kind === kind && foldLabel(p.text) === foldLabel(text));
+  return known ? next : { ...next, fromPage: [...(draft.fromPage ?? []), { kind, text }] };
+}
+
+/** A text of the document copied into the model by a click: a name or an address may have been clicked by mistake. */
+export interface PageText {
+  kind: 'signature' | 'ignore' | 'title' | 'label';
+  text: string;
+}
+
+const sameText = (a: string, b: string) => foldLabel(a) === foldLabel(b);
+
+/** Texts taken from the document still in what the model would export. */
+export function pageTexts(d: FormDraft): PageText[] {
+  const used = (f: DraftField) => f.type !== 'skip';
+  return (d.fromPage ?? []).filter((p) => {
+    if (p.kind === 'signature') return d.signature.some((s) => sameText(s, p.text));
+    if (p.kind === 'ignore') return (d.ignore ?? []).some((s) => sameText(s, p.text));
+    if (p.kind === 'title') return d.sections.some((s) => sameText(s.title, p.text));
+    return [...d.header, ...d.sections.flatMap((s) => s.fields)].some((f) => used(f) && (sameText(f.label, p.text) || sameText(f.property, p.text)));
+  });
+}
+
+/** The draft without a text taken from the document: the entry, field or section it made. */
+export function withoutPageText(d: FormDraft, p: PageText): FormDraft {
+  const fromPage = (d.fromPage ?? []).filter((o) => o !== p);
+  if (p.kind === 'signature') return { ...d, fromPage, signature: d.signature.filter((s) => !sameText(s, p.text)) };
+  if (p.kind === 'ignore') return { ...d, fromPage, ignore: (d.ignore ?? []).filter((s) => !sameText(s, p.text)) };
+  if (p.kind === 'title') return { ...d, fromPage, sections: d.sections.filter((s) => !sameText(s.title, p.text)) };
+  const keep = (f: DraftField) => !sameText(f.label, p.text) && !sameText(f.property, p.text);
+  return {
+    ...d,
+    fromPage,
+    header: d.header.filter(keep),
+    sections: d.sections.map((s) => {
+      const fields = s.fields.filter(keep);
+      return fields.length === s.fields.length ? s : { ...s, fields, startsWith: fields.some((f) => f.label === s.startsWith) ? s.startsWith : '' };
+    }),
+  };
+}
+
+function qualifyLine(draft: FormDraft, target: LineTarget, action: LineAction): FormDraft {
   if (action === 'signature') {
     const text = target.text.trim();
     return draft.signature.some((s) => foldLabel(s) === foldLabel(text)) ? draft : { ...draft, signature: [...draft.signature, text] };

@@ -9,7 +9,7 @@ import { getHostAPI } from '../hostAPI.ts';
 import { I18N_NS } from '../constants.ts';
 import type { ModelIssue } from '../core/formModel.ts';
 import type { FormReading } from '../core/formReader.ts';
-import type { DraftField, DraftFieldType, DraftSection, DraftSectionKind, FormDraft } from '../core/formDraft.ts';
+import { pageTexts, withoutPageText, type DraftField, type DraftFieldType, type DraftSection, type DraftSectionKind, type FormDraft, type PageText } from '../core/formDraft.ts';
 import type { ZnTagSet } from '../services/znTypes.ts';
 import { TagSetPicker } from './TagSetPicker.tsx';
 import * as S from './znStyles.ts';
@@ -177,6 +177,19 @@ export function FormModelEditor(p: Props) {
   }, [p.focus?.n]);
   const hoverIn = (sectionId: string | null) => (label: string | null) => p.onHoverField(label ? { sectionId, label } : null);
   const set = (patch: Partial<FormDraft>) => p.onChange({ ...draft, ...patch });
+  // Texts clicked on the page may be a name or an address: shown before the model leaves the editor.
+  const taken: PageText[] = pageTexts(draft);
+  const [reviewing, setReviewing] = React.useState<'save' | 'export' | null>(null);
+  const review = (action: 'save' | 'export') => {
+    // A second click, the list read, goes on.
+    if (taken.length && reviewing !== action) {
+      setReviewing(action);
+      return;
+    }
+    setReviewing(null);
+    if (action === 'save') p.onSave();
+    else p.onExport();
+  };
   const setSection = (s: DraftSection) => set({ sections: draft.sections.map((o) => (o.id === s.id ? s : o)) });
   const countOf = (s: DraftSection) => (p.reading ? p.reading.blocks.filter((b) => b.sectionId === s.id).length : 0);
   const issueText = (i: ModelIssue) => t(`form_issue_${i.reason}`, { section: i.section ?? t('form_document'), subject: i.subject ?? '' });
@@ -236,7 +249,23 @@ export function FormModelEditor(p: Props) {
       p.unread
         ? h('button', { type: 'button', onClick: p.onNextUnread, title: t('model_unread_next'), className: `${S.HINT} text-warning hover:underline` }, t('model_unread', { count: p.unread }))
         : null,
+      reviewing
+        ? h('div', { className: 'space-y-1.5' },
+            h('div', { className: S.SMALL_LABEL }, t('model_review_heading')),
+            taken.map((pt) =>
+              h('div', { key: `${pt.kind}:${pt.text}`, className: 'flex items-center gap-2' },
+                h('span', { className: `${S.TYPE_BADGE} shrink-0` }, t(`model_review_${pt.kind}`)),
+                h('span', { className: 'flex-1 min-w-0 truncate text-xs text-text-primary', title: pt.text }, pt.text),
+                h('button', {
+                  type: 'button',
+                  onClick: () => p.onChange(withoutPageText(draft, pt)),
+                  title: t('model_review_remove'),
+                  'aria-label': t('model_review_remove'),
+                  className: `${S.ICON_BUTTON_DANGER} shrink-0`,
+                }, h(X, { size: 12 })))))
+        : null,
       h('div', { className: S.BUTTON_ROW },
-        h('button', { type: 'button', onClick: p.onExport, disabled: !p.canSave, className: S.BUTTON_SECONDARY_SMALL }, t('model_export')),
-        h('button', { type: 'button', onClick: p.onSave, disabled: !p.canSave, className: S.BUTTON_PRIMARY_SMALL }, t('model_save')))));
+        reviewing ? h('button', { type: 'button', onClick: () => setReviewing(null), className: S.BUTTON_GHOST_SMALL }, t('cancel')) : null,
+        h('button', { type: 'button', onClick: () => review('export'), disabled: !p.canSave, className: S.BUTTON_SECONDARY_SMALL }, t('model_export')),
+        h('button', { type: 'button', onClick: () => review('save'), disabled: !p.canSave, className: S.BUTTON_PRIMARY_SMALL }, t('model_save')))));
 }

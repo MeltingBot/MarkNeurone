@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { applyLineAction, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
+import { applyLineAction, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
 
 // Fictional form: titles in font T (larger), labels in L, values in V.
 type Row = [string, 'T' | 'L' | 'V'];
@@ -186,6 +186,30 @@ describe('lines of the page qualified in the editor', () => {
     const bare = { ...base, name: '', signature: [] };
     expect(normalizeFormModel(draftToRaw(bare)).model).toBeNull();
     expect(readableModel(bare)?.documentFields.map((f) => f.labels[0])).toEqual(['Référence']);
+  });
+
+  it('lists the texts taken from the document that the model would export, each removable', () => {
+    let d = applyLineAction(base, { text: 'Camille ARNOUX', sectionId: null, page: 1 }, 'signature');
+    d = applyLineAction(d, { text: '12 rue des Tilleuls', sectionId: null }, 'ignore');
+    d = applyLineAction(d, { text: 'Villefictive', sectionId: 'personnes' }, 'label');
+    d = applyLineAction(d, { text: 'Objets', sectionId: null }, 'title');
+    d = applyLineAction(d, { text: 'Profession', sectionId: 'personnes' }, 'label');
+    expect(pageTexts(d).map((p) => `${p.kind}:${p.text}`)).toEqual(['signature:Camille ARNOUX', 'ignore:12 rue des Tilleuls', 'label:Villefictive', 'title:Objets', 'label:Profession']);
+    expect(draftToRaw(d).fromPage).toBeUndefined();
+
+    const removed = pageTexts(d).reduce(withoutPageText, d);
+    expect(pageTexts(removed)).toEqual([]);
+    expect(removed.signature).toEqual(['Fiche']);
+    expect(removed.ignore).toEqual([]);
+    expect(removed.sections.map((s) => s.title)).toEqual(['Personnes', 'Récit']);
+    expect(removed.sections[0].fields).toEqual([]);
+  });
+
+  it('no longer lists a text the user changed or turned off', () => {
+    let d = applyLineAction(base, { text: 'Édité le 06/02/2026', sectionId: null }, 'ignore');
+    d = applyLineAction(d, { text: 'Service', sectionId: null }, 'label');
+    d = { ...d, ignore: ['Édité'], header: d.header.map((f) => (f.label === 'Service' ? { ...f, type: 'skip' as const } : f)) };
+    expect(pageTexts(d)).toEqual([]);
   });
 
   it('keeps the beginnings to ignore in the model, once', () => {

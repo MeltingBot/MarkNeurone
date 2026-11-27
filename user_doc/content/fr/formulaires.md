@@ -139,6 +139,8 @@ Un clic sur un passage signalé propose de le prendre comme :
 
 L'éditeur ouvre ensuite la rubrique concernée.
 
+Ces actions recopient dans le modèle le texte de la ligne cliquée. Un modèle est fait pour être exporté et partagé : un clic sur une ligne de valeur, comme un nom ou une adresse, y ferait entrer une donnée de la pièce. Avant « Enregistrer » ou « Exporter », l'éditeur liste donc les textes repris du document qui figurent encore dans le modèle. Retirez ceux qui ne sont pas des libellés, puis cliquez à nouveau sur le bouton pour poursuivre.
+
 En haut de l'éditeur se règlent le nom du modèle, la lecture (ligne par ligne, ou en colonnes pour une fiche dont chaque libellé est à gauche de sa valeur), les textes de la première page qui permettent de le reconnaître, les valeurs ignorées, les textes à ne pas signaler et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
 
 Pour chaque rubrique, choisissez son type :
