@@ -475,17 +475,31 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
 /**
  * Lines of the document the model does not read, for the model editor: a
  * missed label, an unknown section. Lines the reader takes as titles,
- * labels or values, and the text of sections left to the usual
- * highlighting, are not counted. For forms read line by line or in
- * columns; positional forms and PDF form fields give none.
+ * labels or values, and those of `textSections` (sections left to the usual
+ * highlighting; by default every section without fields of its own), are
+ * not counted. For forms read line by line or in columns; positional forms
+ * and PDF form fields give none.
  */
-export function unreadLines(pages: FormPageInput[], model: FormModel): UnreadLine[] {
-  if (model.layout === 'columns') return unreadColumns(pages, model);
+export function unreadLines(pages: FormPageInput[], model: FormModel, textSections?: ReadonlySet<string>): UnreadLine[] {
+  const quiet = textSections ?? new Set(model.sections.filter((s) => !s.block || s.block.free).map((s) => s.id));
+  if (model.layout === 'columns') return unreadColumns(pages, model, quiet);
   if (model.layout) return [];
   const { lines, data, taken, sectionOfLine } = traceByLines(pages, model);
   return lines
-    .filter((l) => !taken.has(l) && l.text.trim() && reported(l.text, model))
-    .flatMap((l) => lineRanges(l, data[l.page - 1]).map((r) => ({ page: l.page, start: r[0], end: r[1], text: l.text, sectionId: sectionOfLine.get(l) ?? null })));
+    .filter((l) => !taken.has(l) && !quiet.has(sectionOfLine.get(l) ?? '') && l.text.trim() && reported(l.text, model))
+    .flatMap((l) => {
+      const label = headColumn(l);
+      return lineRanges(l, data[l.page - 1]).map((r) => ({ page: l.page, start: r[0], end: r[1], text: l.text, sectionId: sectionOfLine.get(l) ?? null, ...(label ? { label } : {}) }));
+    });
+}
+
+/** "Label      value" in two columns, told by the change of font: the label. */
+function headColumn(line: Line): string | null {
+  for (let k = 1; k < line.pieces.length; k++) {
+    const head = line.raw.slice(0, line.pieces[k].at).trim();
+    if (/\p{L}/u.test(head) && fontChange(line, k)) return head.replace(/\s*:\s*$/, '');
+  }
+  return null;
 }
 
 /** A passage of the document the model does not read. */
@@ -494,6 +508,8 @@ export interface UnreadLine extends ValueAnchor {
   text: string;
   /** Section it lies in; null outside the sections of the model. */
   sectionId: string | null;
+  /** Label and value side by side in two fonts: the label. */
+  label?: string;
 }
 
 /** Whether a text the model does not read is reported: not a signature text, nor a beginning the model ignores. */
@@ -671,9 +687,6 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
     }
     if (section) sectionOfLine.set(line, section.id);
     const def = section?.block;
-    // A section of free text is left to the usual highlighting; a label in
-    // it, unknown to the model, is still reported (a section just added).
-    if (section && !def && !onlyIn(line, labelFonts) && labelColumn(line) === null) taken.add(line);
     if (!def) {
       // Outside blocks: only the document's fields are read.
       const hit = matchLabel(line, docIndex);

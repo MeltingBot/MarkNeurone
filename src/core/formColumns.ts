@@ -85,10 +85,10 @@ export function readColumns(pages: FormPageInput[], model: FormModel): FormReadi
 }
 
 /** Phrases the model does not read: neither title, label nor value, outside sections of free text. */
-export function unreadColumns(pages: FormPageInput[], model: FormModel): UnreadLine[] {
+export function unreadColumns(pages: FormPageInput[], model: FormModel, textSections: ReadonlySet<string>): UnreadLine[] {
   const { data, phrases, taken, sectionAt } = traceColumns(pages, model);
   return phrases
-    .filter((p) => !taken.has(p) && reported(p.text, model))
+    .filter((p) => !taken.has(p) && !textSections.has(sectionAt(p) ?? '') && reported(p.text, model))
     .flatMap((p) => wordRuns(p.words, data[p.page - 1]).map(([start, end]) => ({ page: p.page, start, end, text: p.text, sectionId: sectionAt(p) })));
 }
 
@@ -204,13 +204,7 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
     const b = blocks.get(s.id);
     if (b) reading.blocks.push(b);
   }
-  // Read: titles, labels, what lies right of or under them, and the text of
-  // sections left to the usual highlighting.
+  // Read: titles, labels, and what lies right of or under them.
   const taken = new Set<Phrase>([...titles.keys(), ...used, ...[...valuesOf.values()].flat()]);
-  for (const p of phrases) {
-    const section = sectionOf(sectionAt(p));
-    // A label ending with a colon, unknown to the model, is still reported.
-    if (section && (!section.block || section.block.free) && !/:\s*$/.test(p.text)) taken.add(p);
-  }
   return { reading, data, phrases, taken, sectionAt };
 }

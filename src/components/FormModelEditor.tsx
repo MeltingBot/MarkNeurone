@@ -203,6 +203,17 @@ export function FormModelEditor(p: Props) {
     h('div', { ref: listRef, className: 'flex-1 min-h-0 overflow-y-auto' },
       h('div', { className: `${S.SECTION} px-4 py-3 space-y-3` },
         textInput(t('model_title'), draft.name, (name) => set({ name })),
+        draft.layout === 'positional' || draft.layout === 'fields'
+          ? null
+          : h('div', { className: 'space-y-1' },
+              h('label', { className: S.LABEL }, t('model_layout')),
+              h('select', {
+                className: S.INPUT,
+                value: draft.layout ?? 'lines',
+                onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => set({ layout: e.target.value === 'columns' ? 'columns' : undefined }),
+              },
+                h('option', { value: 'lines' }, t('model_layout_lines')),
+                h('option', { value: 'columns' }, t('model_layout_columns')))),
         textInput(t('model_signature'), draft.signature.join(LIST_SEPARATOR), (v) => set({ signature: splitList(v) })),
         textInput(t('model_empty'), draft.empty.join(LIST_SEPARATOR), (v) => set({ empty: splitList(v) })),
         draft.layout === 'positional' || draft.layout === 'fields'

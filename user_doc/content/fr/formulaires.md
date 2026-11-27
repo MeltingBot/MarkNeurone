@@ -125,18 +125,21 @@ Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé 
 
 L'éditeur occupe le panneau de droite, et le document montre au fur et à mesure les valeurs que le modèle lit. Chaque rubrique en blocs indique le nombre de blocs trouvés. Au survol d'un champ dans l'éditeur, ses valeurs sont encadrées dans le document.
 
-Pour un formulaire lu ligne par ligne ou une fiche en colonnes, le document signale aussi en jaune le texte que le modèle ne lit pas : ni titre, ni libellé, ni valeur. Le texte des rubriques de type « Texte » n'est pas signalé, sauf un libellé inconnu du modèle. Le nombre de passages signalés figure en bas de l'éditeur, et un clic sur ce nombre mène au passage suivant.
+Pour un formulaire lu ligne par ligne ou une fiche en colonnes, le document signale aussi en jaune le texte que le modèle ne lit pas : ni titre, ni libellé, ni valeur. Le texte des rubriques de type « Texte », « Note du document » ou « Liste » n'est pas signalé. Le nombre de passages signalés figure en bas de l'éditeur, et un clic sur ce nombre mène au passage suivant. Le document est lu dès l'ouverture de l'éditeur, même avant que le modèle ait un texte de la première page : seul l'enregistrement l'exige.
+
+Lorsque le premier modèle tiré du document ne convient pas, le plus simple est souvent de passer ses champs en « Ignoré » et de le construire à partir des passages signalés.
 
 Un clic sur un passage signalé propose de le prendre comme :
 
 - **Libellé de champ** : un champ est ajouté à sa rubrique, ou aux informations générales avant le premier titre ;
 - **Libellé qui ouvre un bloc** : sa rubrique devient une rubrique en blocs, ouverte par ce libellé (formulaires lus ligne par ligne) ;
 - **Titre de rubrique** : une rubrique est ajoutée, de type « Document » ;
+- **Texte de la première page** : la ligne rejoint les textes qui permettent de reconnaître le modèle (première page seulement) ;
 - **Ne plus signaler** : le début de la ligne, jusqu'au premier chiffre, rejoint les textes à ne pas signaler. Un pied de page daté reste ainsi ignoré sur les documents suivants.
 
 L'éditeur ouvre ensuite la rubrique concernée.
 
-En haut de l'éditeur se règlent le nom du modèle, les textes de la première page qui permettent de le reconnaître, les valeurs ignorées, les textes à ne pas signaler et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
+En haut de l'éditeur se règlent le nom du modèle, la lecture (ligne par ligne, ou en colonnes pour une fiche dont chaque libellé est à gauche de sa valeur), les textes de la première page qui permettent de le reconnaître, les valeurs ignorées, les textes à ne pas signaler et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
 
 Pour chaque rubrique, choisissez son type :
 

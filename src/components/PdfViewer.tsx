@@ -58,7 +58,7 @@ import { FormModelsPanel } from './FormModelsPanel.tsx';
 import { widgetsOf } from '../core/formPositional.ts';
 import { downloadModel, readModelFile, removeModel, storeModel } from '../services/formModelFiles.ts';
 import type { ModelIssue } from '../core/formModel.ts';
-import { applyLineAction, draftFromModel, draftFromPages, draftToRaw, lineActions, withDetected, type FormDraft, type LineAction } from '../core/formDraft.ts';
+import { applyLineAction, readableModel, draftFromModel, draftFromPages, draftToRaw, lineActions, withDetected, type FormDraft, type LineAction } from '../core/formDraft.ts';
 import { normalizeFormModel, type FormModel } from '../core/formModel.ts';
 import { handOverView, isElement, readerDocument, readerWindow, takeView } from '../services/readerWindow.ts';
 
@@ -1455,7 +1455,7 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       }
       const unread = modelDraft ? unreadAt(e.target, e.clientX, e.clientY) : null;
       if (unread && modelDraft) {
-        const icons: Record<LineAction, ReactTypes.ElementType> = { label: api.icons.Tag, opensBlock: api.icons.Rows3, title: api.icons.Heading, ignore: api.icons.EyeOff };
+        const icons: Record<LineAction, ReactTypes.ElementType> = { label: api.icons.Tag, opensBlock: api.icons.Rows3, title: api.icons.Heading, signature: api.icons.Fingerprint, ignore: api.icons.EyeOff };
         setMenu({
           x: e.clientX,
           y: e.clientY,
@@ -2004,14 +2004,21 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
   );
   const savedModel = matchingModels.find((m) => m.id === formModelId) ?? null;
   const drafted = React.useMemo(() => (modelDraft ? normalizeFormModel(draftToRaw(modelDraft)) : null), [modelDraft]);
-  const formModel: FormModel | null = modelDraft ? drafted?.model ?? null : savedModel;
+  // While editing, the document is read before the model can be saved (no name or first page text yet).
+  const readable = React.useMemo(() => (modelDraft ? readableModel(modelDraft) : null), [modelDraft]);
+  const formModel: FormModel | null = modelDraft ? readable : savedModel;
   const formReading = React.useMemo(() => (formModel ? readForm(formPages, formModel) : null), [formModel, formPages]);
   const formMarks = React.useMemo<FormHighlight[]>(
     () => (formModel && formReading ? formHighlights(formReading.blocks.map((b) => blockDraft(b, formModel)), documentRows(formReading), modelDraft ? [] : annotations) : []),
     [formModel, formReading, annotations, modelDraft],
   );
   /** While a model is edited: the text of the document it does not read. */
-  const unreadMarks = React.useMemo(() => (modelDraft && formModel ? unreadLines(formPages, formModel) : []), [modelDraft, formModel, formPages]);
+  const unreadMarks = React.useMemo(() => {
+    if (!modelDraft || !formModel) return [];
+    // Sections of text are left to the usual highlighting; a section of the document is meant to have fields.
+    const textSections = new Set(modelDraft.sections.filter((s) => s.kind === 'text' || s.kind === 'note' || s.kind === 'list').map((s) => s.id));
+    return unreadLines(formPages, formModel, textSections);
+  }, [modelDraft, formModel, formPages]);
   const [unreadIndex, setUnreadIndex] = React.useState(0);
   const [hoveredField, setHoveredField] = React.useState<{ sectionId: string | null; label: string } | null>(null);
   const [editorFocus, setEditorFocus] = React.useState<{ sectionId: string; n: number } | null>(null);

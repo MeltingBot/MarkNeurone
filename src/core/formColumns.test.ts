@@ -171,9 +171,11 @@ describe('phrases a form in columns does not read', () => {
     expect(unreadLines(pages, MODEL).map(textOf)).toEqual(['(Information à vérifier auprès du service)', 'Numéro']);
   });
 
-  it('still reports a label ending with a colon in a section of free text', () => {
+  it('reports the phrases of a section the editor holds for fields, not those of a section of text', () => {
     const sheet = page([...SHEET, ['Garantie :', 40, 590, 'L'], ['Deux ans', 200, 590, 'V']]);
-    const read = (p: FormPageInput) => pdfPageText(p.items).text;
-    expect(unreadLines([sheet], MODEL).map((u) => read(sheet).slice(u.start, u.end))).toEqual(['Fiche de démonstration', '(Information à vérifier auprès du service)', 'Garantie :']);
+    const read = (u: { start: number; end: number }) => pdfPageText(sheet.items).text.slice(u.start, u.end);
+    expect(unreadLines([sheet], MODEL).map(read)).toEqual(['Fiche de démonstration', '(Information à vérifier auprès du service)']);
+    expect(unreadLines([sheet], MODEL, new Set()).map(read)).toEqual(['Fiche de démonstration', '(Information à vérifier auprès du service)', 'Garantie :', 'Deux ans']);
   });
+
 });

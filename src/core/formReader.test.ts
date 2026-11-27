@@ -407,9 +407,15 @@ describe('lines the model does not read', () => {
     expect(unreadLines(pages, { ...MODEL, ignore: ['service', 'Brigade'] }).map(textOf)).toEqual(['Références']);
   });
 
-  it('still reports a label unknown to the model in a section of free text, not its text', () => {
+  it('reports the lines of a section the editor holds for fields, not those of a section of text', () => {
     const withSection = normalizeFormModel({ ...draftToRaw(draftFromModel(MODEL)), sections: [{ id: 'refs', title: 'Références', text: true }, ...(draftToRaw(draftFromModel(MODEL)).sections as unknown[])] }).model!;
-    expect(unreadLines(pages, withSection).map(textOf)).toEqual(['Service']);
+    expect(unreadLines(pages, withSection).map(textOf)).toEqual([]);
+    expect(unreadLines(pages, withSection, new Set(['objets', 'recit'])).map(textOf)).toEqual(['Service', 'Brigade fictive']);
+  });
+
+  it('tells the label of a line holding a label and its value in two fonts', () => {
+    const side = [page([T('Fiche de signalement'), { str: 'Service', font: 'L' }, { str: 'Brigade fictive', font: 'V', x: 200, skip: -1 }])];
+    expect(unreadLines(side, MODEL).map((u) => [u.text, u.label])).toEqual([['Service Brigade fictive', 'Service']]);
   });
 
   it('gives nothing for positional forms and PDF form fields', () => {

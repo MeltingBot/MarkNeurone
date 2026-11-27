@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { applyLineAction, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
+import { applyLineAction, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
 
 // Fictional form: titles in font T (larger), labels in L, values in V.
 type Row = [string, 'T' | 'L' | 'V'];
@@ -150,6 +150,11 @@ describe('lines of the page qualified in the editor', () => {
     expect(reread(d).documentFields.map((f) => f.labels[0])).toEqual(['Référence', 'Service']);
   });
 
+  it('takes the label the reader told from its value', () => {
+    const d = applyLineAction(base, { text: 'Capital social 20 000,00 Euros', label: 'Capital social', sectionId: null }, 'label');
+    expect(d.header.map((f) => f.label)).toEqual(['Référence', 'Capital social']);
+  });
+
   it('turns on a field listed unused instead of adding it twice', () => {
     const d = applyLineAction(base, { text: 'Profession', sectionId: 'personnes' }, 'label');
     expect(d.sections[0].fields).toEqual([{ label: 'Profession', property: 'Profession', type: 'text' }]);
@@ -167,6 +172,20 @@ describe('lines of the page qualified in the editor', () => {
     const d = applyLineAction(base, { text: 'Objets :', sectionId: 'personnes' }, 'title');
     expect(d.sections.map((s) => s.title)).toEqual(['Personnes', 'Objets', 'Récit']);
     expect(applyLineAction(d, { text: 'OBJETS', sectionId: null }, 'title')).toBe(d);
+  });
+
+  it('adds a text of the first page to the signature, offered on the first page only', () => {
+    const d = applyLineAction({ ...base, signature: [] }, { text: ' Fiche de démonstration ', sectionId: null, page: 1 }, 'signature');
+    expect(d.signature).toEqual(['Fiche de démonstration']);
+    expect(applyLineAction(d, { text: 'FICHE DE DÉMONSTRATION', sectionId: null, page: 1 }, 'signature')).toBe(d);
+    expect(lineActions({ text: 'x', sectionId: null, page: 1 }, base)).toContain('signature');
+    expect(lineActions({ text: 'x', sectionId: null, page: 2 }, base)).not.toContain('signature');
+  });
+
+  it('reads the document with a draft that has neither name nor signature yet, not saved as such', () => {
+    const bare = { ...base, name: '', signature: [] };
+    expect(normalizeFormModel(draftToRaw(bare)).model).toBeNull();
+    expect(readableModel(bare)?.documentFields.map((f) => f.labels[0])).toEqual(['Référence']);
   });
 
   it('keeps the beginnings to ignore in the model, once', () => {

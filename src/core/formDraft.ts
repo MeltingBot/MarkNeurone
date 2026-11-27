@@ -6,7 +6,7 @@
 // "Key : value" make free items. Nothing is final: every choice is shown
 // in the model editor, tried on the document, and saved by the user.
 
-import { foldLabel, type FormLayout, type FormModel } from './formModel.ts';
+import { foldLabel, normalizeFormModel, type FormLayout, type FormModel } from './formModel.ts';
 import { formLines, keyValuePairs, type FormLine, type FormPageInput } from './formReader.ts';
 import { findDateRange, findDates } from './dates.ts';
 import { bandsOf, choiceGroups, fieldName, fieldsLayout, isFilled, positionalLayout, positionalValues, widgetLabel, widgetOption, widgetSection } from './formPositional.ts';
@@ -548,13 +548,17 @@ function draftFields(pages: FormPageInput[], name: string): FormDraft | null {
 
 // ─── Lines of the page qualified in the editor ───────────────
 
-export type LineAction = 'label' | 'title' | 'opensBlock' | 'ignore';
+export type LineAction = 'label' | 'title' | 'opensBlock' | 'signature' | 'ignore';
 
 /** A line of the document the model does not read, as the editor shows it. */
 export interface LineTarget {
   text: string;
   /** Section the line lies in; null before the first title. */
   sectionId: string | null;
+  /** Page of the line: only a text of the first page signs a model. */
+  page?: number;
+  /** The label, when the reader told it from the value beside it. */
+  label?: string;
 }
 
 /** "Label : value" > "Label"; a label alone stays whole. */
@@ -574,7 +578,25 @@ export function ignoredStart(text: string): string {
 export function lineActions(target: LineTarget, draft: FormDraft): LineAction[] {
   const section = draft.sections.find((s) => s.id === target.sectionId);
   const opens = !draft.layout && section && (section.kind === 'block' || section.kind === 'document');
-  return opens ? ['label', 'opensBlock', 'title', 'ignore'] : ['label', 'title', 'ignore'];
+  return [
+    'label',
+    ...(opens ? (['opensBlock'] as const) : []),
+    'title',
+    ...(target.page === 1 ? (['signature'] as const) : []),
+    'ignore',
+  ];
+}
+
+/**
+ * The draft as a model the document can be read with while it is edited,
+ * even before it has a name or a text of the first page: what it reads
+ * shows on the page from the start. Saving still needs both.
+ */
+export function readableModel(d: FormDraft): FormModel | null {
+  const raw = draftToRaw(d);
+  const name = (raw.name as string).trim() || '-';
+  const signature = (raw.signature as string[]).length ? raw.signature : [name];
+  return normalizeFormModel({ ...raw, name, signature }).model;
 }
 
 /**
@@ -584,6 +606,10 @@ export function lineActions(target: LineTarget, draft: FormDraft): LineAction[] 
  * makes its section one of blocks; an ignored line is no longer reported.
  */
 export function applyLineAction(draft: FormDraft, target: LineTarget, action: LineAction): FormDraft {
+  if (action === 'signature') {
+    const text = target.text.trim();
+    return draft.signature.some((s) => foldLabel(s) === foldLabel(text)) ? draft : { ...draft, signature: [...draft.signature, text] };
+  }
   if (action === 'ignore') {
     const start = ignoredStart(target.text);
     const ignore = draft.ignore ?? [];
@@ -598,7 +624,7 @@ export function applyLineAction(draft: FormDraft, target: LineTarget, action: Li
     const section: DraftSection = { id, title, kind: 'document', fields: [], startsWith: '', tag: '', nameTemplate: '', links: [] };
     return { ...draft, sections: [...draft.sections.slice(0, at), section, ...draft.sections.slice(at)] };
   }
-  const label = labelOfLine(target.text);
+  const label = target.label ?? labelOfLine(target.text);
   const withField = (fields: DraftField[]): DraftField[] => {
     const i = fields.findIndex((f) => [f.label, ...(f.aliases ?? [])].some((l) => foldLabel(l) === foldLabel(label)));
     if (i < 0) return [...fields, { label, property: label, type: 'text' }];
