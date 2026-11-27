@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
-import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
+import { readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
 import { draftFromModel, draftToRaw } from './formDraft.ts';
 import { pdfPageText } from './pageText.ts';
 import { blockDraft } from './formSession.ts';
@@ -160,5 +160,14 @@ describe('forms in columns', () => {
   it('keeps the layout through the model editor', () => {
     expect(MODEL.layout).toBe('columns');
     expect(normalizeFormModel(draftToRaw(draftFromModel(MODEL))).model?.layout).toBe('columns');
+  });
+});
+
+describe('phrases a form in columns does not read', () => {
+  const pages = [page(SHEET), page(PAGE_2)];
+  const textOf = (a: { page: number; start: number; end: number }) => pdfPageText(pages[a.page - 1].items).text.slice(a.start, a.end);
+
+  it('gives the phrases that are neither title, label nor value, running lines left out', () => {
+    expect(unreadLines(pages, MODEL).map(textOf)).toEqual(['(Information à vérifier auprès du service)', 'Numéro']);
   });
 });

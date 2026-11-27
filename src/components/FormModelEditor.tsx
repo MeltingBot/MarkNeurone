@@ -20,6 +20,9 @@ interface Props {
   /** What the draft reads in the document, for the counts. */
   reading: FormReading | null;
   issues: ModelIssue[];
+  /** Passages of the document the model does not read, and going to the next. */
+  unread: number;
+  onNextUnread: () => void;
   canSave: boolean;
   onSave: () => void;
   onExport: () => void;
@@ -203,6 +206,9 @@ export function FormModelEditor(p: Props) {
           openIds.has(s.id) ? h('div', { className: S.SECTION_BODY }, h(SectionBody, { draft, section: s, tagSets, onChange: setSection })) : null))),
     h('div', { className: 'px-4 py-3 border-t border-border-default bg-bg-secondary space-y-2' },
       p.issues.length ? h('div', { className: `${S.HINT} text-warning break-words` }, p.issues.map(issueText).join(' ; ')) : null,
+      p.unread
+        ? h('button', { type: 'button', onClick: p.onNextUnread, title: t('model_unread_next'), className: `${S.HINT} text-warning hover:underline` }, t('model_unread', { count: p.unread }))
+        : null,
       h('div', { className: S.BUTTON_ROW },
         h('button', { type: 'button', onClick: p.onExport, disabled: !p.canSave, className: S.BUTTON_SECONDARY_SMALL }, t('model_export')),
         h('button', { type: 'button', onClick: p.onSave, disabled: !p.canSave, className: S.BUTTON_PRIMARY_SMALL }, t('model_save')))));

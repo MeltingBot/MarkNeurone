@@ -8,8 +8,8 @@
 // for positional forms.
 
 import { foldLabel, type FormField, type FormModel } from './formModel.ts';
-import type { FormBlock, FormPageInput, FormReading, FormValue } from './formReader.ts';
-import { pageWords, phrasesOf, wordsAnchor, type Phrase, type Word } from './formPositional.ts';
+import type { FormBlock, FormPageInput, FormReading, FormValue, ValueAnchor } from './formReader.ts';
+import { pageWords, phrasesOf, wordRuns, wordsAnchor, type Phrase, type Word } from './formPositional.ts';
 
 const BAND = 0.1;
 const PAGE_NUMBER = /^(page\s*)?\d+\s*((\/|sur)\s*\d+)?$/i;
@@ -81,6 +81,17 @@ function rightOf(l: Label, p: Phrase): number | null {
 
 /** Reads a form in columns with its model: one block per section. */
 export function readColumns(pages: FormPageInput[], model: FormModel): FormReading {
+  return traceColumns(pages, model).reading;
+}
+
+/** Phrases the model does not read: neither title, label nor value, outside sections of free text. */
+export function unreadColumns(pages: FormPageInput[], model: FormModel): ValueAnchor[] {
+  const { data, phrases, taken } = traceColumns(pages, model);
+  const signature = new Set(model.signature.map(foldLabel));
+  return phrases.filter((p) => !taken.has(p) && !signature.has(foldLabel(p.text))).flatMap((p) => wordRuns(p.words, data[p.page - 1]).map(([start, end]) => ({ page: p.page, start, end })));
+}
+
+function traceColumns(pages: FormPageInput[], model: FormModel) {
   const { data, phrases } = pagePhrases(pages);
 
   // Titles: of the phrases with a section's words, the largest. The same
@@ -192,5 +203,12 @@ export function readColumns(pages: FormPageInput[], model: FormModel): FormReadi
     const b = blocks.get(s.id);
     if (b) reading.blocks.push(b);
   }
-  return reading;
+  // Read: titles, labels, what lies right of or under them, and the text of
+  // sections left to the usual highlighting.
+  const taken = new Set<Phrase>([...titles.keys(), ...used, ...[...valuesOf.values()].flat()]);
+  for (const p of phrases) {
+    const section = sectionOf(sectionAt(p));
+    if (section && (!section.block || section.block.free)) taken.add(p);
+  }
+  return { reading, data, phrases, taken };
 }

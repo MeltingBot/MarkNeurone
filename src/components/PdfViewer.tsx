@@ -50,7 +50,7 @@ import { loadViewPrefs, saveViewPrefs } from '../services/viewPrefs.ts';
 import { getProfile, getSettings, getSettingsVersion, subscribeSettings } from '../services/settingsStore.ts';
 import { isMapPickerOpen } from '../services/mapPicker.ts';
 import { ReaderContextMenu, type MenuItem } from './ReaderContextMenu.tsx';
-import { matchesSignature, readForm, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
+import { matchesSignature, readForm, unreadLines, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
 import { blockDraft, documentRows, formHighlights, type FormHighlight } from '../core/formSession.ts';
 import { DOCUMENT_KEY, FormPanel } from './FormPanel.tsx';
 import { FormModelEditor } from './FormModelEditor.tsx';
@@ -223,6 +223,8 @@ interface PageSuggestion {
   start: number;
   end: number;
   color: string;
+  /** Text the form model being edited does not read. */
+  unread?: true;
 }
 
 function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, root, highlights, arcs, searchHits, suggestions, zoneMode, onZone, ocr, marks, onMark }: PageProps) {
@@ -236,7 +238,7 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
   /** Bumped when the text layer has been (re)built, to place search boxes. */
   const [textVersion, setTextVersion] = React.useState(0);
   const [searchBoxes, setSearchBoxes] = React.useState<{ rect: Rect; current: boolean }[]>([]);
-  const [suggestionBoxes, setSuggestionBoxes] = React.useState<{ key: string; rect: Rect; color: string }[]>([]);
+  const [suggestionBoxes, setSuggestionBoxes] = React.useState<{ key: string; rect: Rect; color: string; unread?: true }[]>([]);
   /** Rectangle being drawn in zone mode, in page CSS pixels. */
   const [drawing, setDrawing] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const scaleRef = React.useRef(scale);
@@ -362,7 +364,7 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
       setSuggestionBoxes([]);
       return;
     }
-    setSuggestionBoxes(suggestions.flatMap((s) => rangeBoxes(textDiv, s.start, s.end).map((rect, i) => ({ key: `${s.key}-${i}`, rect, color: s.color }))));
+    setSuggestionBoxes(suggestions.flatMap((s) => rangeBoxes(textDiv, s.start, s.end).map((rect, i) => ({ key: `${s.key}-${i}`, rect, color: s.color, unread: s.unread }))));
   }, [suggestions, textVersion, near, scale]);
 
   const width = Math.floor(size.width * scale);
@@ -407,8 +409,8 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
                 top: box.rect.top - 1,
                 width: box.rect.right - box.rect.left + 2,
                 height: box.rect.bottom - box.rect.top + 2,
-                background: `color-mix(in srgb, ${box.color} 12%, transparent)`,
-                outline: `1px dashed color-mix(in srgb, ${box.color} 70%, transparent)`,
+                background: `color-mix(in srgb, ${box.color} ${box.unread ? 18 : 12}%, transparent)`,
+                ...(box.unread ? {} : { outline: `1px dashed color-mix(in srgb, ${box.color} 70%, transparent)` }),
                 borderRadius: 2,
               },
             })))
@@ -542,6 +544,7 @@ const NO_SUGGESTIONS: PageSuggestion[] = [];
 const NO_MARKS: PageMark[] = [];
 const SUGGESTION_COLOR = 'var(--color-text-tertiary)';
 const FORM_COLOR = 'var(--color-accent)';
+const UNREAD_COLOR = 'var(--color-warning)';
 
 /**
  * Image of quads (page units) from the page as rendered on screen, with a
@@ -1978,6 +1981,9 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     () => (formModel && formReading ? formHighlights(formReading.blocks.map((b) => blockDraft(b, formModel)), documentRows(formReading), modelDraft ? [] : annotations) : []),
     [formModel, formReading, annotations, modelDraft],
   );
+  /** While a model is edited: the text of the document it does not read. */
+  const unreadMarks = React.useMemo(() => (modelDraft && formModel ? unreadLines(formPages, formModel) : []), [modelDraft, formModel, formPages]);
+  const [unreadIndex, setUnreadIndex] = React.useState(0);
   /** A new model from the document's fonts, or the open model with the labels it lacks. */
   const editModel = (model: FormModel | null) => {
     const detected = draftFromPages(formPages, model?.name ?? '');
@@ -2080,8 +2086,13 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       list.push({ key: f.key, start: f.start, end: f.end, color: FORM_COLOR });
       byPage.set(f.page, list);
     }
+    for (const u of unreadMarks) {
+      const list = byPage.get(u.page) ?? [];
+      list.push({ key: `unread:${u.page}:${u.start}`, start: u.start, end: u.end, color: UNREAD_COLOR, unread: true });
+      byPage.set(u.page, list);
+    }
     return byPage;
-  }, [suggestions, elements, tagSetMap, formMarks]);
+  }, [suggestions, elements, tagSetMap, formMarks, unreadMarks]);
 
   /** Form value under a click, measured on the rendered text layer. */
   const formMarkAt = (target: EventTarget | null, x: number, y: number): FormHighlight | null => {
@@ -2657,6 +2668,13 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       onChange: setModelDraft,
       reading: formReading,
       issues: drafted?.dropped ?? [],
+      unread: unreadMarks.length,
+      onNextUnread: () => {
+        if (!unreadMarks.length) return;
+        const i = unreadIndex % unreadMarks.length;
+        scrollToHit(unreadMarks[i]);
+        setUnreadIndex(i + 1);
+      },
       canSave: !!drafted?.model,
       onSave: saveModel,
       onExport: exportModel,

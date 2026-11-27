@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeFormModel, type FormModel } from './formModel.ts';
 import { draftFromModel, draftToRaw } from './formDraft.ts';
 import { blockDraft } from './formSession.ts';
-import { blockValue, keyValuePairs, matchesSignature, readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
+import { blockValue, keyValuePairs, matchesSignature, readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
 import { pdfPageText } from './pageText.ts';
 
 // Fictional form: titles in font T, labels in font L, values in font V.
@@ -388,6 +388,23 @@ describe('readForm', () => {
     const r = readForm([p], MODEL);
     expect(r.blocks).toHaveLength(4);
     expect(blockValue(r.blocks[2], 'Date de naissance')).toBe('12/04/1987');
+  });
+});
+
+describe('lines the model does not read', () => {
+  const rows = [...FIRST_PAGE];
+  rows.splice(rows.findIndex((r) => r.str === '06/02/2026') + 1, 0, L('Service'), V('Brigade fictive'));
+  rows.push(T('Objets'), V('* Fourgon blanc'), T('Récit'), V('Texte libre du récit.'));
+  const pages = [page(rows)];
+  const textOf = (a: { page: number; start: number; end: number }) => pdfPageText(pages[0].items).text.slice(a.start, a.end);
+
+  it('gives an unknown title and a missed label with its value, not the signature, values read as empty or free text', () => {
+    expect(unreadLines(pages, MODEL).map(textOf)).toEqual(['Références', 'Service', 'Brigade fictive']);
+  });
+
+  it('gives nothing for positional forms and PDF form fields', () => {
+    expect(unreadLines(pages, { ...MODEL, layout: 'positional' })).toEqual([]);
+    expect(unreadLines(pages, { ...MODEL, layout: 'fields' })).toEqual([]);
   });
 });
 

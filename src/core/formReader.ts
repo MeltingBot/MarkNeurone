@@ -11,7 +11,7 @@
 import { pdfPageText, type PdfTextItem } from './pageText.ts';
 import { BULLET, fillTemplate, foldLabel, type FormField, type FormModel, type FormSection } from './formModel.ts';
 import { readFields, readPositional } from './formPositional.ts';
-import { readColumns } from './formColumns.ts';
+import { readColumns, unreadColumns } from './formColumns.ts';
 
 export interface FormTextItem extends PdfTextItem {
   width?: number;
@@ -469,7 +469,49 @@ function withComposed(reading: FormReading, model: FormModel): FormReading {
 }
 
 function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
+  return traceByLines(pages, model).reading;
+}
+
+/**
+ * Lines of the document the model does not read, for the model editor: a
+ * missed label, an unknown section. Lines the reader takes as titles,
+ * labels or values, and the text of sections left to the usual
+ * highlighting, are not counted. For forms read line by line or in
+ * columns; positional forms and PDF form fields give none.
+ */
+export function unreadLines(pages: FormPageInput[], model: FormModel): ValueAnchor[] {
+  if (model.layout === 'columns') return unreadColumns(pages, model);
+  if (model.layout) return [];
+  const { lines, data, taken } = traceByLines(pages, model);
+  const signature = new Set(model.signature.map(foldLabel));
+  return lines.filter((l) => !taken.has(l) && l.text.trim() && !signature.has(foldLabel(l.text))).flatMap((l) => lineRanges(l, data[l.page - 1]).map((r) => ({ page: l.page, start: r[0], end: r[1] })));
+}
+
+/** Offsets of a line in the page text: one range per run of its pieces that follow one another. */
+function lineRanges(line: Line, data: PageData): [number, number][] {
+  const runs: [number, number][] = [];
+  const pieces = line.pieces
+    .map((p) => {
+      const len = data.kept[p.item].str!.length;
+      const from = Math.max(p.at, line.from);
+      const to = Math.min(p.at + len, line.to);
+      return to > from ? [data.starts[p.item] + from - p.at, data.starts[p.item] + to - p.at] as [number, number] : null;
+    })
+    .filter((r): r is [number, number] => r !== null)
+    .sort((a, b) => a[0] - b[0]);
+  for (const r of pieces) {
+    const last = runs[runs.length - 1];
+    if (last && r[0] >= last[1] && data.text.slice(last[1], r[0]).trim() === '') last[1] = Math.max(last[1], r[1]);
+    else if (last && r[0] < last[1]) last[1] = Math.max(last[1], r[1]);
+    else runs.push([r[0], r[1]]);
+  }
+  return runs;
+}
+
+function traceByLines(pages: FormPageInput[], model: FormModel): { reading: FormReading; lines: Line[]; data: PageData[]; taken: Set<Line> } {
   const { data, lines } = buildPages(pages);
+  /** Lines read as a title, a label or a value, or left to free text. */
+  const taken = new Set<Line>();
   const empty = new Set(model.empty.map(foldLabel));
   const isEmpty = (text: string) => !text.trim() || empty.has(foldLabel(text)) || MASKED.test(text);
 
@@ -546,6 +588,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     if (!pending) return;
     const value = pending;
     pending = null;
+    for (const span of value.spans) taken.add(span.line);
     const text = value.spans.map((s) => s.line.raw.slice(s.from, s.to).trim()).join(' ').replace(/\s+/g, ' ').trim();
     if (isEmpty(text)) return;
     const at = anchorOf(value.spans, data);
@@ -574,6 +617,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
   };
   const closeBlock = () => {
     closeValue();
+    for (const span of freeSpans ?? []) taken.add(span.line);
     if (block && freeSpans) {
       const text = freeSpans.map((s) => s.line.raw.slice(s.from, s.to).trim()).join(' ').replace(/\s+/g, ' ').trim();
       const at = anchorOf(freeSpans, data);
@@ -595,6 +639,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
   for (const line of lines) {
     const known = sectionOf(line);
     if (known) {
+      taken.add(line);
       closeBlock();
       section = known;
       afterLabel = false;
@@ -609,10 +654,13 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
       continue;
     }
     const def = section?.block;
+    // A section of free text is left to the usual highlighting.
+    if (section && !def) taken.add(line);
     if (!def) {
       // Outside blocks: only the document's fields are read.
       const hit = matchLabel(line, docIndex);
       if (hit) {
+        taken.add(line);
         closeValue();
         if (hit.field?.labelIsValue) labelAsValue(hit, line, true);
         else pending = docValue(hit, line);
@@ -625,6 +673,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
       // A field of the document may sit among the items.
       const hit = matchLabel(line, docIndex);
       if (hit) {
+        taken.add(line);
         closeBlock();
         afterLabel = false;
         pending = docValue(hit, line);
@@ -648,6 +697,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
         afterLabel = false;
       } else if (onlyIn(line, labelFonts)) {
         // Items grouped under a label: the label ends the item before.
+        taken.add(line);
         closeBlock();
         afterLabel = true;
       } else if (afterLabel) {
@@ -666,6 +716,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     }
     const hit = matchLabel(line, blockIndex.get(section!.id)!);
     if (hit) {
+      taken.add(line);
       if (hit.opensBlock || !block) openBlock(line);
       else closeValue();
       if (hit.field?.labelIsValue) labelAsValue(hit, line);
@@ -679,13 +730,19 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     }
     if (onlyIn(line, labelFonts)) {
       closeValue();
-      if (block) pending = { label: line.text, field: null, unknown: true, spans: [] };
+      if (block) {
+        taken.add(line);
+        pending = { label: line.text, field: null, unknown: true, spans: [] };
+      }
       continue;
     }
     const column = labelColumn(line);
     if (column !== null) {
       closeValue();
-      if (block) pending = { label: line.raw.slice(0, line.pieces[column].at).trim(), field: null, unknown: true, spans: [columnValue(line, column)], column: line.pieces[column].x };
+      if (block) {
+        taken.add(line);
+        pending = { label: line.raw.slice(0, line.pieces[column].at).trim(), field: null, unknown: true, spans: [columnValue(line, column)], column: line.pieces[column].x };
+      }
       continue;
     }
     if (outOfColumn(line)) {
@@ -695,7 +752,7 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     if (pending) pending.spans.push(whole(line));
   }
   closeBlock();
-  return reading;
+  return { reading, lines, data, taken };
 }
 
 /** Value of a block for a label of the model, or else the property of a field (element name templates). */

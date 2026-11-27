@@ -233,6 +233,16 @@ export function wordsAnchor(words: Word[], data: PageData[]): { anchor: ValueAnc
   if (!words.length) return null;
   const page = words[0].page;
   const d = data[page - 1];
+  const runs = wordRuns(words, d);
+  const first = words[0];
+  const at = d.starts[first.item];
+  const run = runs.find((r) => r[0] <= at && at < r[1]) ?? runs[0];
+  return { anchor: { page, start: run[0], end: run[1] }, whole: runs.length === 1 && words.every((w) => w.page === page) };
+}
+
+/** Offsets in the page text of the words on the first word's page: one range per run joined across blanks. */
+export function wordRuns(words: Word[], d: PageData): [number, number][] {
+  const page = words[0]?.page;
   const ranges = words.filter((w) => w.page === page).map((w) => [d.starts[w.item], d.starts[w.item] + (d.kept[w.item].str ?? '').length] as [number, number]).sort((a, b) => a[0] - b[0]);
   const runs: [number, number][] = [];
   for (const r of ranges) {
@@ -241,10 +251,7 @@ export function wordsAnchor(words: Word[], data: PageData[]): { anchor: ValueAnc
     else if (last && r[0] < last[1]) last[1] = Math.max(last[1], r[1]);
     else runs.push([...r]);
   }
-  const first = words[0];
-  const at = d.starts[first.item];
-  const run = runs.find((r) => r[0] <= at && at < r[1]) ?? runs[0];
-  return { anchor: { page, start: run[0], end: run[1] }, whole: runs.length === 1 && words.every((w) => w.page === page) };
+  return runs;
 }
 
 export interface PositionalPage {
