@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 (2026-11-27)
+
+- Formulaires : lecture des fiches en colonnes (`"layout": "columns"`), comme les fiches imprimées depuis une page web. Chaque valeur est rattachée au libellé placé à sa gauche, même écrit sur deux lignes, et plusieurs paires peuvent partager une rangée. Dans un tableau, une valeur est rattachée à l'en-tête de sa colonne. Ces fiches se lisent d'après les libellés du modèle, quelle que soit la police.
+- Formulaires : libellé et valeur côte à côte sur la même ligne, sans deux-points, reconnus au changement de police (extrait Kbis). Une qualité écrite seule sur sa ligne (« Président ») peut ouvrir un bloc et devenir sa valeur, et le nom d'un lien peut reprendre une valeur du bloc (« {Qualité} de »).
+- Formulaires : un champ du document ou une rubrique de texte peut envoyer sa valeur à l'élément d'une rubrique en blocs (`addTo`) plutôt qu'à l'élément qui porte le document. Une fiche qui décrit une personne ou un véhicule regroupe ainsi sur cet élément les informations réparties entre plusieurs rubriques.
+- Formulaires : `{Libellé|line}` reprend la première ligne d'une valeur écrite sur plusieurs, pour nommer un élément d'après un nom suivi de la date et du lieu de naissance.
+- Formulaires : un titre de rubrique suivi de deux-points et d'une date sur la même ligne ouvre bien sa rubrique. Un en-tête répété sur chaque page et qui descend sous la marge du haut est retiré en entier, au lieu d'être lu comme des libellés.
+- Formulaires : les libellés sont comparés sans tenir compte de la forme de l'apostrophe.
+- Exemples : modèles du certificat de cession d'un véhicule d'occasion (cerfa 15776) et de l'extrait Kbis, chacun avec un exemplaire fictif rempli.
+
 ## 1.8.3 (2026-11-25)
 
 - Propriétés de lien : un passage surligné peut devenir une propriété du lien dont la fiche est ouverte (touche P). La fiche du lien affiche et modifie ses propriétés, et la source du lien renvoie au passage.
