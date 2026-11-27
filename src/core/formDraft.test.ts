@@ -97,3 +97,26 @@ describe('draftFromPages', () => {
     expect(merged.sections[1].fields.at(-1)).toMatchObject({ label: 'Commune', type: 'skip' });
   });
 });
+
+describe('draftFromModel', () => {
+  it('keeps a role kept as value and the other wordings of the label opening blocks', () => {
+    const model = normalizeFormModel({
+      name: 'Extrait',
+      signature: ['Extrait'],
+      sections: [
+        { id: 'societe', title: 'Société', block: { startsWith: 'Dénomination', element: { tag: null, label: '{Dénomination}' }, fields: [{ label: 'Dénomination', property: 'Dénomination' }] } },
+        {
+          id: 'dirigeants',
+          title: 'Dirigeants',
+          block: {
+            startsWith: ['Président', 'Gérant'],
+            element: { tag: null, label: '{Nom}' },
+            fields: [{ label: ['Président', 'Gérant'], property: 'Qualité', labelIsValue: true }, { label: 'Nom', property: 'Nom' }],
+            links: [{ to: 'societe', label: '{Qualité} de' }],
+          },
+        },
+      ],
+    }).model!;
+    expect(normalizeFormModel(draftToRaw(draftFromModel(model))).model).toEqual(model);
+  });
+});

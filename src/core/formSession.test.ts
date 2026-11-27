@@ -106,6 +106,39 @@ describe('blockDraft', () => {
     ]);
   });
 
+  it('fills a link name with the values of the block', () => {
+    const model = normalizeFormModel({
+      name: 'Extrait',
+      signature: ['Extrait'],
+      sections: [
+        { id: 'societe', title: 'Société', block: { startsWith: 'Dénomination', element: { tag: null, label: '{Dénomination}' }, fields: [{ label: 'Dénomination', property: 'Dénomination' }] } },
+        {
+          id: 'dirigeants',
+          title: 'Dirigeants',
+          block: {
+            startsWith: ['Président', 'Gérant'],
+            element: { tag: null, label: '{Nom}' },
+            fields: [{ label: ['Président', 'Gérant'], property: 'Qualité', labelIsValue: true }, { label: 'Nom', property: 'Nom' }],
+            links: [{ to: 'societe', label: '{Qualité} de' }],
+          },
+        },
+      ],
+    }).model!;
+    const f = model.sections[1].block!.fields[0];
+    const block = (values: [string, string][]): FormBlock => ({
+      sectionId: 'dirigeants',
+      index: 0,
+      anchor: at(0, 1),
+      values: values.map(([label, text]) => ({ label, field: f, unknown: false, text, anchor: at(0, 1), whole: true })),
+    });
+    expect(blockDraft(block([['Président', 'Président']]), model).links).toEqual([{ to: 'societe', label: 'Président de' }]);
+    // Named by the second part of its template, the element is anchored there.
+    const named = normalizeFormModel({ ...model, sections: model.sections.map((s) => (s.block ? { ...s, block: { ...s.block, element: { tag: null, label: '{Nom}{Dénomination}' } } } : s)) }).model!;
+    const company: FormBlock = { sectionId: 'dirigeants', index: 0, anchor: at(0, 9), values: [{ label: 'Dénomination', field: null, unknown: true, text: 'HOLDING EXEMPLE', anchor: at(30, 45), whole: true }] };
+    expect(blockDraft(company, named)).toMatchObject({ label: 'HOLDING EXEMPLE', nameAnchor: at(30, 45), nameText: 'HOLDING EXEMPLE' });
+    expect(blockDraft(block([]), model).links).toEqual([{ to: 'societe', label: 'Qualité de' }]);
+  });
+
   it('names a free block by what comes before its pairs, and offers the pairs', () => {
     const d = blockDraft(OBJECT, MODEL);
     expect(d.label).toBe('Véhicule utilitaire');

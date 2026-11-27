@@ -1,0 +1,87 @@
+{
+  "id": "cerfa-15776",
+  "name": "Certificat de cession d’un véhicule d’occasion (cerfa 15776)",
+  "signature": [
+    "CERTIFICAT DE CESSION D’UN VÉHICULE D’OCCASION",
+    "15776"
+  ],
+  "empty": [],
+  "documentLink": "mentionné dans",
+  "layout": "positional",
+  "document": {
+    "fields": []
+  },
+  "sections": [
+    {
+      "id": "certificat-de-cession",
+      "title": "CERTIFICAT DE CESSION D’UN VÉHICULE D’OCCASION",
+      "text": true
+    },
+    {
+      "id": "vehicule",
+      "title": "LE VÉHICULE (à remplir par l’ancien propriétaire)",
+      "block": {
+        "startsWith": [],
+        "element": { "tag": "Véhicule", "label": "{(A) Numéro d’immatriculation du véhicule}" },
+        "fields": [
+          { "label": "(A) Numéro d’immatriculation du véhicule", "property": "Immatriculation" },
+          { "label": "(E) Numéro d’identification du véhicule", "property": "VIN" },
+          { "label": "(B) Date de 1re immatriculation du véhicule", "property": "Date de première immatriculation", "type": "date" },
+          { "label": "(D.1 Marque)", "property": "Marque" },
+          { "label": "(D.2 Type, variante, version)", "property": "Type variante version" },
+          { "label": "(J.1 Genre national)", "property": "Genre national" },
+          { "label": "(D.3 Dénomination commerciale)", "property": "Dénomination commerciale" },
+          { "label": "Kilométrage inscrit au compteur du véhicule :", "property": "Kilométrage à la cession" },
+          { "label": "(figure sur le 1er volet du certificat d’immatriculation de type AB-123-CD)", "offer": false },
+          { "property": "Numéro de formule", "value": "20{(figure sur le 1er volet du certificat d’immatriculation de type AB-123-CD)}" }
+        ],
+        "links": []
+      }
+    },
+    {
+      "id": "ancien-proprietaire",
+      "title": "Ancien propriétaire",
+      "block": {
+        "startsWith": [],
+        "element": { "tag": null, "label": "{NOM, NOM D’USAGE le cas échéant et PRÉNOM ou RAISON SOCIALE}" },
+        "fields": [
+          { "label": "NOM, NOM D’USAGE le cas échéant et PRÉNOM ou RAISON SOCIALE", "property": "Nom et prénom ou raison sociale" },
+          { "label": "N° SIRET, (le cas échéant)", "property": "SIRET" },
+          { "label": "Personne morale", "property": "Personne morale", "type": "boolean" },
+          { "label": "N° de la voie", "offer": false },
+          { "label": "Type de voie (avenue, etc.)", "offer": false },
+          { "property": "Adresse", "value": "{N° de la voie} {Type de voie (avenue, etc.)}" },
+          { "label": "Code postal", "property": "Code postal" },
+          { "label": "Commune", "property": "Commune" },
+          { "label": "Le", "type": "date", "offer": false },
+          { "label": "à", "offer": false },
+          { "label": "h", "offer": false },
+          { "property": "Date de cession", "value": "{Le} {à}:{h}", "type": "date" },
+          { "label": "céder pour destruction", "property": "Cession pour destruction", "type": "boolean" }
+        ],
+        "links": [{ "to": "vehicule", "label": "ancien propriétaire de" }]
+      }
+    },
+    {
+      "id": "nouveau-proprietaire",
+      "title": "Nouveau propriétaire",
+      "block": {
+        "startsWith": [],
+        "element": { "tag": null, "label": "{NOM, NOM D’USAGE le cas échéant et PRÉNOM ou RAISON SOCIALE}" },
+        "fields": [
+          { "label": "NOM, NOM D’USAGE le cas échéant et PRÉNOM ou RAISON SOCIALE", "property": "Nom et prénom ou raison sociale" },
+          { "label": "N° SIRET, (le cas échéant)", "property": "SIRET" },
+          { "label": "Personne morale", "property": "Personne morale", "type": "boolean" },
+          { "label": "Né (e) le", "property": "Date de naissance", "type": "date" },
+          { "label": "à", "property": "Commune de naissance" },
+          { "label": "N° de la voie", "offer": false },
+          { "label": "Type de voie (avenue, etc.)", "offer": false },
+          { "property": "Adresse", "value": "{N° de la voie} {Type de voie (avenue, etc.)}" },
+          { "label": "Code postal", "property": "Code postal" },
+          { "label": "Commune", "property": "Commune" }
+        ],
+        "links": [{ "to": "vehicule", "label": "nouveau propriétaire de" }]
+      }
+    }
+  ]
+}

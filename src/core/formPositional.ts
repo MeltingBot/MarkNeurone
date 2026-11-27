@@ -61,8 +61,10 @@ function pageWords(page: FormPageInput, pageNumber: number): { data: PageData; w
 
 /**
  * Filled text added after the printed form, in fonts the form does not use:
- * the fonts after the first point of the file where no font is shared
- * between what comes before and what comes after.
+ * the fonts after a point of the file where no font is shared between what
+ * comes before and what comes after. Of several such points (a title alone
+ * in its font at the top of the file), the one leaving the most words on
+ * its smaller side.
  */
 export function filledFonts(words: Word[]): Set<string> {
   if (words.some((w) => !w.font)) return new Set();
@@ -70,14 +72,17 @@ export function filledFonts(words: Word[]): Set<string> {
   const after = new Map<string, number>();
   for (const w of ordered) after.set(w.font, (after.get(w.font) ?? 0) + 1);
   const before = new Set<string>();
+  let best: { fonts: Set<string>; side: number } | null = null;
   for (let i = 0; i < ordered.length - 1; i++) {
     const f = ordered[i].font;
     before.add(f);
     after.set(f, after.get(f)! - 1);
     if (after.get(f) === 0) after.delete(f);
-    if (i > 0 && [...after.keys()].every((k) => !before.has(k))) return new Set(after.keys());
+    if (i === 0 || ![...after.keys()].every((k) => !before.has(k))) continue;
+    const side = Math.min(i + 1, ordered.length - i - 1);
+    if (!best || side > best.side) best = { fonts: new Set(after.keys()), side };
   }
-  return new Set();
+  return best?.fonts ?? new Set();
 }
 
 /** Printed words joined into phrases: same baseline, close together, same size (superscripts kept). */
@@ -156,6 +161,12 @@ function labelUnit(unit: Word[], labels: Phrase[]): { label: Phrase; words: Word
   const y = unit[0].y;
   const size = Math.max(...unit.map((w) => w.size));
   const below = labels.filter((l) => l.page === unit[0].page && y - l.y >= Math.max(size, l.size) * 0.6 && y - l.y <= Math.max(size, l.size) * 2.6 && dxTo(x0, x1, l) < 40);
+  // No label printed right under the box, a label ending with a colon just
+  // left of it on its line: "Kilométrage inscrit au compteur : [48 215]".
+  if (!below.some((l) => dxTo(x0, x1, l) === 0)) {
+    const left = labels.find((l) => l.page === unit[0].page && /:\s*$/.test(l.text) && Math.abs(l.y - y) <= Math.max(size, l.size) * 0.6 && x0 - l.x1 >= -1 && x0 - l.x1 < 20);
+    if (left) return [{ label: left, words: unit }];
+  }
   if (below.length) {
     const top = Math.max(...below.map((l) => l.y));
     const row = below.filter((l) => top - l.y <= 2);
