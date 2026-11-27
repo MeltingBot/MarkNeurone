@@ -6,7 +6,7 @@
 
 import type { Annotation } from './model.ts';
 import { booleanOf, fillTemplate, foldLabel, type FormModel } from './formModel.ts';
-import { blockValue, type FormBlock, type FormReading, type FormValue, type ValueAnchor } from './formReader.ts';
+import { blockFirstLine, blockValue, type FormBlock, type FormReading, type FormValue, type ValueAnchor } from './formReader.ts';
 import { findDateRange, findDates } from './dates.ts';
 
 export const blockKey = (b: FormBlock) => `${b.sectionId}:${b.index}`;
@@ -118,7 +118,7 @@ function freeName(text: string): string {
 /** A link name holding values of the block ("{Qualité} de"); without its values, the template unbraced. */
 function linkLabel(template: string, valueOf: (label: string) => string | undefined): string {
   const used = [...template.matchAll(/\{([^}|]+)/g)].map((m) => m[1].trim());
-  if (used.length && used.every((u) => valueOf(u) === undefined)) return template.replace(/\|date\}/g, '}').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+  if (used.length && used.every((u) => valueOf(u) === undefined)) return template.replace(/\|(date|line)\}/g, '}').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
   return fillTemplate(template, valueOf) || template;
 }
 
@@ -128,7 +128,7 @@ export function blockDraft(block: FormBlock, model: FormModel): BlockDraft {
   const def = section.block!;
   const valueOf = (label: string) => blockValue(block, label);
   const rows = block.values.map((v, i) => row(v, i, valueOf)).filter((r): r is DraftRow => r !== null);
-  let label = def.element.label ? fillTemplate(def.element.label, valueOf) : '';
+  let label = def.element.label ? fillTemplate(def.element.label, valueOf, (l) => blockFirstLine(block, l)) : '';
   // The element is anchored on the first value its name holds ("{Nom}{Dénomination}": either).
   const first = [...(def.element.label ?? '').matchAll(/\{([^}|]+)/g)].map((m) => m[1].trim()).find((l) => valueOf(l) !== undefined);
   const nameValue = first ? block.values.find((v) => foldLabel(v.label) === foldLabel(first) || v.field?.labels.some((l) => foldLabel(l) === foldLabel(first))) : undefined;

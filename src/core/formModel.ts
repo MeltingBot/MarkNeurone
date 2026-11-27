@@ -26,6 +26,8 @@ export interface FormField {
   checks?: true;
   /** The printed label itself is the value: a role on a line of its own ("Président") that opens a block. */
   labelIsValue?: true;
+  /** A field of the document: its value goes to the block of this section instead (the person a sheet describes). */
+  addTo?: string;
 }
 
 export interface FormBlockDef {
@@ -60,16 +62,23 @@ export interface FormModel {
   sections: FormSection[];
   /** Label of a link from each block's element to the element carrying the document. */
   documentLink?: string;
-  /** Values in boxes, labels printed under them: read by position, one block per section. */
-  /** 'fields': the fields of a PDF form, matched by name, one block per section. */
-  layout?: 'positional' | 'fields';
+  /**
+   * Absent: read line by line. 'positional': values in boxes, labels printed
+   * under them. 'fields': the fields of a PDF form, matched by name.
+   * 'columns': each label left of its value (on one or two lines), or a
+   * column heading above it. The last three give one block per section.
+   */
+  layout?: FormLayout;
 }
+
+export type FormLayout = 'positional' | 'fields' | 'columns';
+const LAYOUTS: FormLayout[] = ['positional', 'fields', 'columns'];
 
 export const BULLET = '*';
 
 /** Part of an imported model left out, for the import message. */
 export interface ModelIssue {
-  reason: 'no_name' | 'no_signature' | 'no_title' | 'duplicate_id' | 'no_start' | 'no_label' | 'no_target' | 'unknown_link';
+  reason: 'no_name' | 'no_signature' | 'no_title' | 'duplicate_id' | 'no_start' | 'no_label' | 'no_target' | 'unknown_link' | 'unknown_add_to';
   /** Title of the section concerned; absent for the document's fields and the model itself. */
   section?: string;
   /** Field label, or link target. */
@@ -121,7 +130,9 @@ function field(raw: unknown, section: string | undefined, dropped: ModelIssue[])
   }
   const type = TYPES.find((t) => t === f.type);
   const labelIsValue = f.labelIsValue === true && !!property && !value && !checks;
+  const addTo = text(f.addTo);
   return {
+    ...(addTo ? { addTo } : {}),
     labels,
     ...(property ? { property } : {}),
     ...(event ? { event } : {}),
@@ -171,7 +182,7 @@ export function normalizeFormModel(raw: unknown): { model: FormModel | null; dro
   const signature = textList(m.signature);
   if (!name) return { model: null, dropped: [{ reason: 'no_name' }] };
   if (!signature.length) return { model: null, dropped: [{ reason: 'no_signature' }] };
-  const layout = m.layout === 'positional' || m.layout === 'fields' ? m.layout : undefined;
+  const layout = LAYOUTS.find((l) => l === m.layout);
   const positional = !!layout;
   const doc = (m.document && typeof m.document === 'object' ? m.document : {}) as Record<string, unknown>;
   const documentFields = fields(doc.fields ?? m.documentFields, undefined, dropped);
@@ -191,7 +202,9 @@ export function normalizeFormModel(raw: unknown): { model: FormModel | null; dro
     const def = s.block !== undefined && s.text !== true ? block(s.block, titles[0], dropped, positional) : null;
     const textProperty = !def ? text(s.property) || text((s.textField as Record<string, unknown> | undefined)?.property) : '';
     const asNote = s.note === true || (s.textField as Record<string, unknown> | undefined)?.note === true;
-    const textField: FormField | null = def ? null : asNote ? { labels: titles, note: true } : textProperty ? { labels: titles, property: textProperty } : null;
+    // `addTo` at the top of an imported section, in `textField` once saved in the settings.
+    const addTo = text(s.addTo) || text((s.textField as Record<string, unknown> | undefined)?.addTo);
+    const textField: FormField | null = def ? null : asNote ? { labels: titles, note: true } : textProperty ? { labels: titles, property: textProperty, ...(addTo ? { addTo } : {}) } : null;
     sections.push({ id, titles, ...(def ? { block: def } : {}), ...(textField ? { textField } : {}) });
   }
   for (const s of sections) {
@@ -202,6 +215,15 @@ export function normalizeFormModel(raw: unknown): { model: FormModel | null; dro
       return ok;
     });
   }
+  // A value goes only to the block of a section of blocks, not a list.
+  const blockSection = (id: string) => sections.some((o) => o.id === id && o.block && !o.block.free);
+  const checkAddTo = (f: FormField, section?: string) => {
+    if (!f.addTo || blockSection(f.addTo)) return;
+    dropped.push({ reason: 'unknown_add_to', ...(section ? { section } : {}), subject: f.addTo });
+    delete f.addTo;
+  };
+  for (const f of documentFields) checkAddTo(f);
+  for (const s of sections) if (s.textField) checkAddTo(s.textField, s.titles[0]);
   return {
     model: {
       id: text(m.id) || name,
@@ -237,13 +259,17 @@ export function booleanOf(text: string): boolean | null {
 /**
  * Replaces each {Label} by the value of that field, or empties the
  * template's part. {Label|date} keeps the first date of the value, to tell
- * apart blocks of one kind ("{Qualification} {Période|date}").
+ * apart blocks of one kind ("{Qualification} {Période|date}"); {Label|line}
+ * its first line, for a value written on several (a name, then a birth).
  */
-export function fillTemplate(template: string, valueOf: (label: string) => string | undefined): string {
+export function fillTemplate(template: string, valueOf: (label: string) => string | undefined, firstLineOf?: (label: string) => string | undefined): string {
   return template
-    .replace(/\{([^}|]+)(\|date)?\}/g, (_, label: string, date?: string) => {
+    .replace(/\{([^}|]+)(\|date|\|line)?\}/g, (_, label: string, filter?: string) => {
       const value = valueOf(label.trim());
-      return (value !== undefined && date ? firstDate(value) : value) ?? '';
+      if (value === undefined) return '';
+      if (filter === '|date') return firstDate(value) ?? '';
+      if (filter === '|line') return firstLineOf?.(label.trim()) ?? value;
+      return value;
     })
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')

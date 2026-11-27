@@ -15,7 +15,7 @@ import { foldLabel, type FormField, type FormModel } from './formModel.ts';
 import type { FormBlock, FormPageInput, FormReading, FormTextItem, FormValue, ValueAnchor } from './formReader.ts';
 import { pdfPageText } from './pageText.ts';
 
-interface Word {
+export interface Word {
   page: number;
   /** Index among the kept items of the page (offsets in its text). */
   item: number;
@@ -37,7 +37,7 @@ export interface Phrase {
   size: number;
 }
 
-interface PageData {
+export interface PageData {
   text: string;
   starts: number[];
   kept: FormTextItem[];
@@ -45,7 +45,7 @@ interface PageData {
 
 const sizeOf = (t: number[]) => Math.hypot(t[2] ?? 0, t[3] ?? 0) || Math.abs(t[3] ?? 0) || 10;
 
-function pageWords(page: FormPageInput, pageNumber: number): { data: PageData; words: Word[] } {
+export function pageWords(page: FormPageInput, pageNumber: number): { data: PageData; words: Word[] } {
   const data = pdfPageText(page.items) as PageData;
   const words: Word[] = [];
   data.kept.forEach((it, item) => {
@@ -229,7 +229,7 @@ function boxedDate(text: string): string {
 }
 
 /** Offsets of words in the page text: the run holding the first, joined across blanks. */
-function wordsAnchor(words: Word[], data: PageData[]): { anchor: ValueAnchor; whole: boolean } | null {
+export function wordsAnchor(words: Word[], data: PageData[]): { anchor: ValueAnchor; whole: boolean } | null {
   if (!words.length) return null;
   const page = words[0].page;
   const d = data[page - 1];

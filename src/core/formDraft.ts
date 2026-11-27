@@ -6,7 +6,7 @@
 // "Key : value" make free items. Nothing is final: every choice is shown
 // in the model editor, tried on the document, and saved by the user.
 
-import { foldLabel, type FormModel } from './formModel.ts';
+import { foldLabel, type FormLayout, type FormModel } from './formModel.ts';
 import { formLines, keyValuePairs, type FormLine, type FormPageInput } from './formReader.ts';
 import { findDateRange, findDates } from './dates.ts';
 import { bandsOf, choiceGroups, fieldName, fieldsLayout, isFilled, positionalLayout, positionalValues, widgetLabel, widgetOption, widgetSection } from './formPositional.ts';
@@ -23,6 +23,8 @@ export interface DraftField {
   type: DraftFieldType;
   /** Composed field: its value made of other fields, "{Jour}/{Mois}/{Année}". */
   template?: string;
+  /** A field of the document whose value goes to the block of this section, kept from an existing model. */
+  addTo?: string;
   /** The printed label is the value, kept from an existing model. */
   labelIsValue?: true;
 }
@@ -34,6 +36,8 @@ export interface DraftSection {
   otherTitles?: string[];
   /** Text section kept as a document property, from an existing model. */
   textProperty?: string;
+  /** Its text goes to the block of this section instead, kept from an existing model. */
+  textAddTo?: string;
   kind: DraftSectionKind;
   fields: DraftField[];
   /** Label opening a block. */
@@ -54,7 +58,7 @@ export interface FormDraft {
   header: DraftField[];
   sections: DraftSection[];
   /** Values in boxes, labels under them; or the fields of a PDF form. */
-  layout?: 'positional' | 'fields';
+  layout?: FormLayout;
 }
 
 const BULLET = /^[*•\-–]\s*/;
@@ -231,7 +235,7 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
       ? { label: labelOf(f), event: eventName ?? `{${f.label}}` }
       : { label: labelOf(f), property: f.property.trim(), ...(f.type !== 'text' ? { type: f.type } : {}), ...(f.labelIsValue ? { labelIsValue: true } : {}) };
   };
-  const docField = (f: DraftField) => field(f.type === 'event' ? { ...f, type: 'date' } : f);
+  const docField = (f: DraftField) => ({ ...field(f.type === 'event' ? { ...f, type: 'date' } : f), ...(f.addTo ? { addTo: f.addTo } : {}) });
   const documentFields = [...d.header, ...d.sections.filter((s) => s.kind === 'document').flatMap((s) => s.fields)].filter(used).map(docField);
   return {
     id: d.id,
@@ -258,7 +262,7 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
         };
       }
       if (s.kind === 'list') return { ...base, block: { startsWith: '*', element: { tag: s.tag.trim() || null, label: null }, free: true, links } };
-      return { ...base, text: true, ...(s.kind === 'note' ? { note: true } : s.kind === 'text' && s.textProperty ? { property: s.textProperty } : {}) };
+      return { ...base, text: true, ...(s.kind === 'note' ? { note: true } : s.kind === 'text' && s.textProperty ? { property: s.textProperty, ...(s.textAddTo ? { addTo: s.textAddTo } : {}) } : {}) };
     }),
   };
 }
@@ -272,6 +276,7 @@ export function draftFromModel(m: FormModel): FormDraft {
     type: f.offer === false ? 'read' : f.checks ? 'checks' : f.event ? 'event' : (f.type ?? 'text'),
     ...(f.value ? { template: f.value } : {}),
     ...(f.labelIsValue ? { labelIsValue: true as const } : {}),
+    ...(f.addTo ? { addTo: f.addTo } : {}),
   });
   return {
     id: m.id,
@@ -289,6 +294,7 @@ export function draftFromModel(m: FormModel): FormDraft {
         title: s.titles[0],
         ...(s.titles.length > 1 ? { otherTitles: s.titles.slice(1) } : {}),
         ...(s.textField?.property ? { textProperty: s.textField.property } : {}),
+        ...(s.textField?.addTo ? { textAddTo: s.textField.addTo } : {}),
         kind,
         fields: b && !b.free ? b.fields.map(fieldOf) : [],
         startsWith: b && !b.free ? (b.startsWith[0] ?? '') : '',

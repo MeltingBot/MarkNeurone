@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel, type FormModel } from './formModel.ts';
+import { draftFromModel, draftToRaw } from './formDraft.ts';
+import { blockDraft } from './formSession.ts';
 import { blockValue, keyValuePairs, matchesSignature, readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
 import { pdfPageText } from './pageText.ts';
 
@@ -534,5 +536,176 @@ describe('labels and values in two columns', () => {
   it('does not split a line written in one font', () => {
     const p = columns([[['EXTRAIT', 'T']], [['GESTION', 'T']], [['Président', 'B']], [['Nom, prénoms', 'R'], ['MARTIN Paul', 'R', 240]]]);
     expect(blockValue(readForm([p], KBIS).blocks[0], 'Nom, prénoms')).toBeUndefined();
+  });
+});
+
+describe('lines placed by hand', () => {
+  /** One item at a position, in a font. */
+  const at = (str: string, font: string, x: number, y: number): FormTextItem => ({ str, transform: [SIZE, 0, 0, SIZE, x, y], width: str.length * SIZE * 0.5, fontName: font, hasEOL: false });
+  /** "Label : value" as two pieces, label and value in their own fonts. */
+  const pair = (label: string, value: string, y: number): FormTextItem[] => [at(`${label} : `, 'L', 60, y), at(value, 'V', 60 + (label.length + 3) * SIZE * 0.5, y)];
+
+  it('drops a header of several lines repeated on each page, below the top band too', () => {
+    // The band ends at 757.8: the last two lines of the header are below it.
+    const header = (n: number) => [
+      at('Service de démonstration', 'V', 60, 820),
+      // In the labels' font: read as an unknown label and its value if left.
+      at('Document de démonstration, diffusion restreinte.', 'L', 60, 778),
+      at('Ne pas reproduire sans autorisation du service', 'L', 60, 766),
+      at('de démonstration ni le transmettre à des tiers.', 'L', 60, 754),
+      at('Toute impression est enregistrée.', 'L', 60, 742),
+      at(`${n}/2`, 'V', 500, 20),
+    ];
+    const p1: FormPageInput = { items: [...header(1), at('Personnes concernées', 'T', 60, 700), ...pair('Nom', 'Camille ARNOUX', 686)], height: HEIGHT };
+    const p2: FormPageInput = { items: [...header(2), ...pair('Téléphone', '06 12 34 56 78', 700)], height: HEIGHT };
+    const r = readForm([p1, p2], MODEL);
+    expect(values(r.blocks[0])).toEqual([
+      ['Nom', 'Camille ARNOUX'],
+      ['Téléphone', '06 12 34 56 78'],
+    ]);
+  });
+
+  it('keeps a line repeated on two pages away from the header', () => {
+    const p = (value: string): FormPageInput => ({ items: [at('Service de démonstration', 'V', 60, 820), at('Personnes concernées', 'T', 60, 700), ...pair('Nom', value, 500)], height: HEIGHT });
+    const r = readForm([p('Camille ARNOUX'), p('Camille ARNOUX')], MODEL);
+    expect(r.blocks.map((b) => blockValue(b, 'Nom'))).toEqual(['Camille ARNOUX', 'Camille ARNOUX']);
+  });
+
+  it('keeps a title repeated on each page right under the header, written otherwise', () => {
+    const p = (value: string): FormPageInput => ({
+      items: [at('Service de démonstration', 'L', 60, 770), at('Personnes concernées', 'T', 60, 752), ...pair('Nom', value, 730)],
+      height: HEIGHT,
+    });
+    const r = readForm([p('Camille ARNOUX'), p('Bastien LORIOT')], MODEL);
+    expect(r.blocks.map((b) => blockValue(b, 'Nom'))).toEqual(['Camille ARNOUX', 'Bastien LORIOT']);
+  });
+
+  it('opens a section at its title followed by a value, not read', () => {
+    const model = normalizeFormModel({
+      id: 'fiche',
+      name: 'Fiche',
+      signature: ['Dernière adresse connue'],
+      document: { fields: [{ label: 'Téléphone', property: 'Téléphone' }] },
+      sections: [
+        { id: 'adresse', title: 'Dernière adresse connue', property: 'Dernière adresse connue' },
+        { id: 'contact', title: 'Dernier contact connu' },
+      ],
+    }).model!;
+    const p: FormPageInput = {
+      items: [
+        at('Dernière adresse connue : ', 'T', 60, 700),
+        at('14 mars 2026', 'L', 200, 700),
+        at('12 rue des Tilleuls Villefictive', 'V', 60, 686),
+        at('Dernier contact connu : ', 'T', 60, 672),
+        at('14 mars 2026', 'L', 200, 672),
+        ...pair('Téléphone', '06 12 34 56 78', 658),
+      ],
+      height: HEIGHT,
+    };
+    const r = readForm([p], model);
+    expect(r.document.map((v) => [v.label, v.text])).toEqual([
+      ['Dernière adresse connue', '12 rue des Tilleuls Villefictive'],
+      ['Téléphone', '06 12 34 56 78'],
+    ]);
+  });
+
+  it('keeps a label of the model a label when a title has the same words', () => {
+    const model = normalizeFormModel({
+      id: 'fiche',
+      name: 'Fiche',
+      signature: ['Personnes'],
+      sections: [
+        { id: 'personnes', title: 'Personnes', block: { startsWith: 'Nom', element: { tag: null, label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }, { label: 'Adresse', property: 'Adresse' }] } },
+        { id: 'adresse', title: 'Adresse' },
+      ],
+    }).model!;
+    const p: FormPageInput = { items: [at('Personnes', 'T', 60, 700), ...pair('Nom', 'Camille ARNOUX', 686), ...pair('Adresse', '12 rue des Tilleuls', 672)], height: HEIGHT };
+    expect(values(readForm([p], model).blocks[0])).toEqual([
+      ['Nom', 'Camille ARNOUX'],
+      ['Adresse', '12 rue des Tilleuls'],
+    ]);
+  });
+
+  describe('values of the document added to a block', () => {
+    const model = normalizeFormModel({
+      id: 'fiche',
+      name: 'Fiche',
+      signature: ['Personne'],
+      document: {
+        fields: [
+          { label: 'Dossier', property: 'Dossier', addTo: 'personne' },
+          { label: 'Téléphone', property: 'Téléphone', addTo: 'personne' },
+          { label: 'Service', property: 'Service' },
+        ],
+      },
+      sections: [
+        { id: 'personne', title: 'Personne', block: { startsWith: 'Nom', element: { tag: 'Personne', label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }] } },
+        { id: 'adresse', title: 'Dernière adresse connue', property: 'Adresse', addTo: 'personne' },
+        { id: 'contact', title: 'Contact' },
+      ],
+    }).model!;
+    const sheet = (names: string[]): FormPageInput => {
+      let y = 760;
+      const next = () => (y -= 14);
+      return {
+        items: [
+          ...pair('Dossier', 'D-0042', next()),
+          ...pair('Service', 'Service de démonstration', next()),
+          ...names.flatMap((n, i) => [...(i === 0 ? [at('Personne', 'T', 60, next())] : []), ...pair('Nom', n, next())]),
+          at('Dernière adresse connue', 'T', 60, next()),
+          at('12 rue des Tilleuls Villefictive', 'V', 60, next()),
+          at('Contact', 'T', 60, next()),
+          ...pair('Téléphone', '06 12 34 56 78', next()),
+        ],
+        height: HEIGHT,
+      };
+    };
+
+    it('moves them to the block read before them, else to the first one', () => {
+      const r = readForm([sheet(['Camille ARNOUX', 'Bastien LORIOT'])], model);
+      expect(r.document.map((v) => [v.label, v.text])).toEqual([['Service', 'Service de démonstration']]);
+      expect(r.blocks.map((b) => values(b))).toEqual([
+        [['Nom', 'Camille ARNOUX'], ['Dossier', 'D-0042']],
+        [['Nom', 'Bastien LORIOT'], ['Dernière adresse connue', '12 rue des Tilleuls Villefictive'], ['Téléphone', '06 12 34 56 78']],
+      ]);
+    });
+
+    it('leaves them to the document when the section gives no block', () => {
+      const r = readForm([sheet([])], model);
+      expect(r.blocks).toEqual([]);
+      expect(r.document.map((v) => v.label)).toEqual(['Dossier', 'Service', 'Dernière adresse connue', 'Téléphone']);
+    });
+
+    it('keeps them through the model editor, and names an unknown section on import', () => {
+      expect(normalizeFormModel(draftToRaw(draftFromModel(model))).model).toEqual(model);
+      // Saved in the settings as normalized, read again on loading.
+      expect(normalizeFormModel(JSON.parse(JSON.stringify(model))).model).toEqual(model);
+      const { model: m, dropped } = normalizeFormModel({ name: 'Fiche', signature: ['x'], document: { fields: [{ label: 'Dossier', property: 'Dossier', addTo: 'inconnue' }] } });
+      expect(m!.documentFields[0].addTo).toBeUndefined();
+      expect(dropped).toEqual([{ reason: 'unknown_add_to', subject: 'inconnue' }]);
+    });
+  });
+
+  it('names an element after the first line of a value, or the whole value written on one', () => {
+    const model = normalizeFormModel({
+      id: 'fiche',
+      name: 'Fiche',
+      signature: ['Personnes'],
+      sections: [{ id: 'p', title: 'Personnes', block: { startsWith: 'Identité', element: { tag: null, label: '{Identité|line}' }, fields: [{ label: 'Identité', property: 'Identité' }] } }],
+    }).model!;
+    const p: FormPageInput = {
+      items: [
+        at('Personnes', 'T', 60, 700),
+        ...pair('Identité', 'Camille ARNOUX', 686),
+        at('née le 12/04/1987 à Villefictive', 'V', 112, 672),
+        ...pair('Identité', 'Bastien LORIOT', 658),
+      ],
+      height: HEIGHT,
+    };
+    const r = readForm([p], model);
+    expect(r.blocks.map((b) => [blockValue(b, 'Identité'), blockDraft(b, model).label])).toEqual([
+      ['Camille ARNOUX née le 12/04/1987 à Villefictive', 'Camille ARNOUX'],
+      ['Bastien LORIOT', 'Bastien LORIOT'],
+    ]);
   });
 });

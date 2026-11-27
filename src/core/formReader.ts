@@ -11,6 +11,7 @@
 import { pdfPageText, type PdfTextItem } from './pageText.ts';
 import { BULLET, fillTemplate, foldLabel, type FormField, type FormModel, type FormSection } from './formModel.ts';
 import { readFields, readPositional } from './formPositional.ts';
+import { readColumns } from './formColumns.ts';
 
 export interface FormTextItem extends PdfTextItem {
   width?: number;
@@ -56,6 +57,8 @@ export interface FormValue {
   anchor: ValueAnchor;
   /** false when the value lies in pieces apart in the page text: the anchor covers its first piece. */
   whole: boolean;
+  /** The value's lines, when it is written on several. */
+  lines?: string[];
 }
 
 export interface FormBlock {
@@ -156,25 +159,53 @@ function pageLines(pageNumber: number, data: PageData): Line[] {
 const PAGE_NUMBER = /^(page\s*)?\d+\s*((\/|sur)\s*\d+)?$/i;
 const BAND = 0.1;
 
-/** Lines repeated at the top or bottom of several pages, and page numbers there. */
+/** Space between two lines of a running header, in font sizes, above which the header has ended. */
+const RUNNING_GAP = 2.5;
+
+/**
+ * Lines repeated at the top or bottom of several pages, and page numbers
+ * there. A header of several lines may reach below the band: the run of
+ * repeated lines from the edge of the page is taken whole.
+ */
 function withoutRunningLines(lines: Line[], heights: number[]): Line[] {
   const inBand = (l: Line) => {
     const h = heights[l.page - 1] || 842;
     return l.y > h * (1 - BAND) || l.y < h * BAND;
   };
+  const keyOf = (l: Line) => `${foldLabel(l.text)}@${Math.round(l.y)}`;
   const pagesOf = new Map<string, Set<number>>();
   for (const l of lines) {
-    if (!inBand(l)) continue;
-    const key = `${foldLabel(l.text)}@${Math.round(l.y)}`;
-    const set = pagesOf.get(key) ?? new Set<number>();
+    const set = pagesOf.get(keyOf(l)) ?? new Set<number>();
     set.add(l.page);
-    pagesOf.set(key, set);
+    pagesOf.set(keyOf(l), set);
   }
-  return lines.filter((l) => {
-    if (!inBand(l)) return true;
-    if (PAGE_NUMBER.test(l.text)) return false;
-    return (pagesOf.get(`${foldLabel(l.text)}@${Math.round(l.y)}`)?.size ?? 0) < 2;
-  });
+  const repeated = (l: Line) => (pagesOf.get(keyOf(l))?.size ?? 0) >= 2;
+  const running = new Set<Line>();
+  const byPage = new Map<number, Line[]>();
+  for (const l of lines) byPage.set(l.page, [...(byPage.get(l.page) ?? []), l]);
+  for (const pageLines of byPage.values()) {
+    const top = [...pageLines].sort((a, b) => b.y - a.y);
+    for (const edge of [top, [...top].reverse()]) {
+      let prev: Line | null = null;
+      for (const l of edge) {
+        if (inBand(l)) {
+          if (PAGE_NUMBER.test(l.text) || repeated(l)) {
+            running.add(l);
+            prev = l;
+          }
+          continue;
+        }
+        // Out of the band: only a repeated line right under (or above) the
+        // header, written like it (a title repeated on each page is not).
+        const near = prev !== null && Math.abs(prev.y - l.y) <= Math.max(prev.size, l.size) * RUNNING_GAP;
+        const alike = prev !== null && prev.size === l.size && [...l.fonts].every((f) => prev!.fonts.has(f));
+        if (!near || !alike || !repeated(l)) break;
+        running.add(l);
+        prev = l;
+      }
+    }
+  }
+  return lines.filter((l) => !running.has(l));
 }
 
 // ─── Offsets ─────────────────────────────────────────────────
@@ -296,6 +327,15 @@ function labelIndex(fields: FormField[], startsWith: string[] = []): Map<string,
   return index;
 }
 
+/** Fonts of the pieces starting before `at` in the line text: a piece holding both sides counts for the first. */
+function fontsBefore(line: Line, at: number): Set<string> {
+  const fonts = new Set<string>();
+  line.pieces.forEach((p, i) => {
+    if (p.at < at && line.pieceFonts[i]) fonts.add(line.pieceFonts[i]);
+  });
+  return fonts;
+}
+
 /** The value right of a label of `pieces` pieces, from its first non blank character. */
 function columnValue(line: Line, pieces: number): Span {
   const at = line.pieces[pieces].at;
@@ -377,11 +417,29 @@ function anchoredPairs(pairs: { key: string; value: string }[], spans: Span[], p
 
 /** Reads the form; pages in document order, from the first. */
 export function readForm(pages: FormPageInput[], model: FormModel): FormReading {
-  const read = model.layout === 'positional' ? readPositional : model.layout === 'fields' ? readFields : readByLines;
-  const reading = withComposed(read(pages, model), model);
+  const read = model.layout === 'positional' ? readPositional : model.layout === 'fields' ? readFields : model.layout === 'columns' ? readColumns : readByLines;
+  const reading = withAdded(withComposed(read(pages, model), model));
   // A section left empty gives only noes from its empty boxes: no block.
   const said = (v: FormValue) => !(v.field?.type === 'boolean' && /^non$/i.test(v.text.trim()));
   return { ...reading, blocks: reading.blocks.filter((b) => b.values.some(said) || b.free) };
+}
+
+/**
+ * Values of the document marked `addTo` moved to the block of that section:
+ * the last one before the value in the document, else the first one. With
+ * no such block, the value stays the document's.
+ */
+function withAdded(reading: FormReading): FormReading {
+  const moved = reading.document.filter((v) => v.field?.addTo && reading.blocks.some((b) => b.sectionId === v.field!.addTo));
+  if (!moved.length) return reading;
+  const before = (a: ValueAnchor, b: ValueAnchor) => a.page < b.page || (a.page === b.page && a.start <= b.start);
+  const blocks = reading.blocks.map((b) => ({ ...b, values: [...b.values] }));
+  for (const v of moved) {
+    const targets = blocks.filter((b) => b.sectionId === v.field!.addTo);
+    const target = targets.filter((b) => before(b.anchor, v.anchor)).pop() ?? targets[0];
+    target.values.push(v);
+  }
+  return { document: reading.document.filter((v) => !moved.includes(v)), blocks };
 }
 
 /** Composed fields ("{Jour}/{Mois}/{Année}"), anchored on the first value they use. */
@@ -391,7 +449,10 @@ function withComposed(reading: FormReading, model: FormModel): FormReading {
     const out: FormValue[] = [];
     for (const f of fields) {
       if (!f.value) continue;
-      const text = fillTemplate(f.value, valueOf);
+      const text = fillTemplate(f.value, valueOf, (label) => {
+        const v = values.find((o) => foldLabel(o.label) === foldLabel(label) || o.field?.labels.some((l) => foldLabel(l) === foldLabel(label)));
+        return v?.lines?.[0] ?? v?.text;
+      });
       const used = [...f.value.matchAll(/\{([^}|]+)/g)].map((m) => m[1].trim());
       const first = values.find((v) => used.some((u) => foldLabel(v.label) === foldLabel(u) || v.field?.labels.some((l) => foldLabel(l) === foldLabel(u))));
       if (text.replace(/[\s/.:,-]/g, '') && first) out.push({ label: f.labels[0], field: f, unknown: false, text, anchor: first.anchor, whole: false });
@@ -412,13 +473,29 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
   const empty = new Set(model.empty.map(foldLabel));
   const isEmpty = (text: string) => !text.trim() || empty.has(foldLabel(text)) || MASKED.test(text);
 
-  const sectionOf = (line: Line): FormSection | undefined => {
-    const t = foldLabel(line.text);
-    return model.sections.find((s) => s.titles.some((title) => foldLabel(title) === t));
-  };
   const docIndex = labelIndex(model.documentFields);
   const blockIndex = new Map<string, Map<string, LabelEntry>>();
   for (const s of model.sections) if (s.block) blockIndex.set(s.id, labelIndex(s.block.fields, s.block.startsWith));
+  const allLabels = new Map<string, LabelEntry>([...docIndex, ...[...blockIndex.values()].flatMap((m) => [...m])]);
+  const titled = (text: string) => {
+    const t = foldLabel(text);
+    return model.sections.find((s) => s.titles.some((title) => foldLabel(title) === t));
+  };
+  /**
+   * The section a line opens, and where its title ends in the line text. A
+   * title may be followed by a colon and a value ("Last address: 13 March
+   * 2026"), not read; a label of the model on such a line stays a label.
+   */
+  const titleOf = (line: Line): { section: FormSection; end: number } | undefined => {
+    const exact = titled(line.text);
+    if (exact) return { section: exact, end: line.to };
+    const m = INLINE.exec(line.text);
+    if (!m || !m[2].trim()) return undefined;
+    const section = titled(m[1]);
+    if (!section || matchLabel(line, allLabels)) return undefined;
+    return { section, end: line.from + m[1].length };
+  };
+  const sectionOf = (line: Line): FormSection | undefined => titleOf(line)?.section;
 
   // Fonts of known titles, known labels and their values: a line in a label
   // font only is an unknown label, one in a title font only an unknown section.
@@ -428,9 +505,9 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
   const asLabel = new Map<string, number>();
   const asValue = new Map<string, number>();
   const bump = (counts: Map<string, number>, fonts: Set<string>) => fonts.forEach((f) => counts.set(f, (counts.get(f) ?? 0) + 1));
-  const allLabels = new Map<string, LabelEntry>([...docIndex, ...[...blockIndex.values()].flatMap((m) => [...m])]);
   lines.forEach((line, i) => {
-    if (sectionOf(line)) bump(asTitle, line.fonts);
+    const title = titleOf(line);
+    if (title) bump(asTitle, fontsBefore(line, title.end));
     else if (matchLabel(line, allLabels)) {
       const { column } = matchLabel(line, allLabels)!;
       if (column) {
@@ -473,7 +550,8 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
     if (isEmpty(text)) return;
     const at = anchorOf(value.spans, data);
     if (!at) return;
-    const out: FormValue = { label: value.label, field: value.field, unknown: value.unknown, text, anchor: at.anchor, whole: at.whole };
+    const lines = value.spans.map((s) => s.line.raw.slice(s.from, s.to).replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const out: FormValue = { label: value.label, field: value.field, unknown: value.unknown, text, anchor: at.anchor, whole: at.whole, ...(lines.length > 1 ? { lines } : {}) };
     if (block) block.values.push(out);
     else if (value.doc && value.field) reading.document.push(out);
   };
@@ -622,7 +700,17 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
 
 /** Value of a block for a label of the model, or else the property of a field (element name templates). */
 export function blockValue(block: FormBlock, label: string): string | undefined {
+  return valueFor(block.values, label)?.text;
+}
+
+/** First line of that value, when it is written on several: {Label|line}. */
+export function blockFirstLine(block: FormBlock, label: string): string | undefined {
+  const v = valueFor(block.values, label);
+  return v?.lines?.[0] ?? v?.text;
+}
+
+function valueFor(values: FormValue[], label: string): FormValue | undefined {
   const key = foldLabel(label);
-  const byLabel = block.values.find((v) => foldLabel(v.label) === key || v.field?.labels.some((l) => foldLabel(l) === key));
-  return (byLabel ?? block.values.find((v) => v.field?.property && foldLabel(v.field.property) === key))?.text;
+  const byLabel = values.find((v) => foldLabel(v.label) === key || v.field?.labels.some((l) => foldLabel(l) === key));
+  return byLabel ?? values.find((v) => v.field?.property && foldLabel(v.field.property) === key);
 }

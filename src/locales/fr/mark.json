@@ -378,6 +378,7 @@
   "form_issue_no_label": "{{section}} : champ sans libellé",
   "form_issue_no_target": "{{section}} : champ « {{subject}} » sans propriété ni événement",
   "form_issue_unknown_link": "rubrique « {{section}} » : lien vers une rubrique inconnue ({{subject}})",
+  "form_issue_unknown_add_to": "{{section}} : valeur ajoutée à une rubrique inconnue ou sans blocs ({{subject}})",
   "settings_tab_forms": "Formulaires",
   "settings_forms_none": "Aucun modèle de formulaire.",
   "settings_forms_import": "Importer un modèle",

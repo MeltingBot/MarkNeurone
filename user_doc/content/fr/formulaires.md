@@ -111,6 +111,18 @@ D'autres formulaires sont des PDF à remplir, dont chaque champ a un nom (« 11_
 
 Le passage associé à une valeur est son libellé imprimé, puisque la valeur elle-même n'est pas dans le texte de la page. Les libellés du document absents du modèle y apparaissent comme ignorés.
 
+### Fiches en colonnes
+
+Certaines fiches sont imprimées depuis une page web : chaque libellé est à gauche de sa valeur, parfois sur deux lignes, et deux ou trois paires se partagent une même rangée. Pour ces fiches, indiquez `"layout": "columns"` dans le fichier de modèle :
+
+- chaque titre de rubrique ouvre une rubrique, qui donne un seul élément ;
+- un libellé du modèle peut tenir sur deux lignes alignées à gauche (« Date de la dernière » puis « révision : ») : écrivez-le en entier dans le modèle ;
+- une valeur est rattachée au libellé le plus proche à sa gauche, sur sa rangée ;
+- dans un tableau, une valeur est rattachée à l'en-tête de sa colonne. Si le tableau a plusieurs rangées, les valeurs d'une même colonne sont réunies : relisez-les avant de valider ;
+- une mention écrite sous un libellé, dans la colonne des libellés, n'est pas ajoutée à sa valeur.
+
+Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé absent du modèle n'est pas proposé.
+
 L'éditeur occupe le panneau de droite, et le document montre au fur et à mesure les valeurs que le modèle lit. Chaque rubrique en blocs indique le nombre de blocs trouvés.
 
 En haut de l'éditeur se règlent le nom du modèle, les textes de la première page qui permettent de le reconnaître, les valeurs ignorées et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
@@ -201,7 +213,7 @@ Exemple :
 | `document.fields` | Informations générales, ajoutées comme propriétés de l'élément qui porte le document. Elles sont lues partout hors des blocs à libellés, y compris dans une rubrique de texte ou entre les objets d'un bloc libre |
 | `sections[].title` | Titre de la rubrique, tel qu'il figure dans le document. Une liste est acceptée pour plusieurs formulations |
 | `block.startsWith` | Libellé qui ouvre un nouveau bloc. `*` ouvre un bloc à chaque ligne commençant par un astérisque ou un tiret |
-| `block.element` | Tag et nom proposés pour l'élément du bloc. `{Libellé}` reprend la valeur d'un champ, désigné par son libellé ou par le nom de sa propriété. `{Libellé\|date}` ne garde que la première date de la valeur |
+| `block.element` | Tag et nom proposés pour l'élément du bloc. `{Libellé}` reprend la valeur d'un champ, désigné par son libellé ou par le nom de sa propriété. `{Libellé\|date}` ne garde que la première date de la valeur, `{Libellé\|line}` sa première ligne lorsqu'elle est écrite sur plusieurs (un nom suivi de la date et du lieu de naissance) |
 | `fields[].label` | Libellé du champ, ou liste de formulations |
 | `fields[].property` | Nom de la propriété créée. `type` vaut `text` (par défaut), `date`, `number` ou `boolean` |
 | `fields[].event` | La valeur est une date ou une période : elle devient un événement de l'élément, nommé selon ce modèle de nom |
@@ -209,7 +221,8 @@ Exemple :
 | `block.links` | Liens proposés vers les éléments créés depuis la rubrique indiquée par `to`. Le nom du lien peut reprendre une valeur du bloc : `"{Qualité} de"` donne « Président de » |
 | `text` | Rubrique de texte libre : rien n'y est proposé, les suggestions habituelles s'y appliquent. Avec `"note": true`, tout son texte est proposé pour la note de l'élément qui porte le document. Avec `property`, comme propriété du document sous ce nom |
 | `documentLink` | Nom du lien proposé de chaque élément créé vers l'élément qui porte le document |
-| `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF |
+| `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF. `"columns"` pour une fiche en colonnes : chaque libellé à gauche de sa valeur, sur une ou deux lignes, ou en tête de colonne au-dessus |
+| `fields[].addTo` | Sur un champ du document : sa valeur va à l'élément d'une rubrique en blocs, désignée par son `id`, et non à l'élément qui porte le document. Pour une fiche qui décrit une personne ou un véhicule dont les informations sont réparties entre plusieurs rubriques. La valeur rejoint le dernier bloc de cette rubrique placé avant elle dans le document, sinon le premier. Une rubrique de texte avec `property` accepte aussi `addTo` |
 | `fields[].offer` | `false` : le champ est lu, pour le nom ou un champ composé, mais pas proposé |
 | `fields[].value` | Champ composé d'autres champs, nommé par `property` : `"{Jour}/{Mois}/{Année}"` |
 | `fields[].checks` | `true` : formulaire à cases, les options cochées de la rubrique, nommées par `property` |
@@ -221,5 +234,6 @@ Exemple :
 
 - **Distinguer les blocs semblables.** Lorsque plusieurs faits portent la même qualification, ajoutez au nom un champ qui les distingue, par exemple la commune ou la date de début : `"{Qualification} {Commune}"` ou `"{Qualification} {Période|date}"`. Sans cela, ils créent des éléments de même nom, et le second proposera le premier comme candidat.
 - **Décrire toutes les rubriques.** Une rubrique absente du modèle est en général reconnue à la police de son titre et ignorée. Si le formulaire utilise une seule police, déclarez-la comme rubrique de texte pour qu'elle ne soit pas rattachée au bloc précédent.
+- **Titre suivi d'une date.** Un titre de rubrique suivi de deux-points et d'une valeur sur la même ligne (« Dernière adresse connue : 14 mars 2026 ») ouvre bien la rubrique. La valeur qui suit le titre n'est pas lue.
 - **Libellés imprévus.** Dans un bloc, un libellé absent du modèle est reconnu à sa police (les formulaires écrivent en général les libellés en gras ou en italique) et proposé décoché, sous son propre nom.
 - **Plusieurs objets sous un même libellé.** Dans une liste sans puces, les objets sont séparés par l'espace vide que le formulaire laisse entre eux. Si deux objets sont fusionnés en un seul bloc, écartez-le et surlignez chaque objet à la main.

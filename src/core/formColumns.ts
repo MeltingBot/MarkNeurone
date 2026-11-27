@@ -1,0 +1,196 @@
+// ─── Forms in columns ────────────────────────────────────────
+//
+// Forms printed from a web page or laid out as a table: each label on the
+// left of its value, on one or two lines, with several label and value
+// pairs side by side on a row; or a table whose column headings are labels,
+// the values under them. Fonts tell nothing here (a label may be written in
+// the values' font): the labels of the model do. One block per section, as
+// for positional forms.
+
+import { foldLabel, type FormField, type FormModel } from './formModel.ts';
+import type { FormBlock, FormPageInput, FormReading, FormValue } from './formReader.ts';
+import { pageWords, phrasesOf, wordsAnchor, type Phrase, type Word } from './formPositional.ts';
+
+const BAND = 0.1;
+const PAGE_NUMBER = /^(page\s*)?\d+\s*((\/|sur)\s*\d+)?$/i;
+/** Two lines of one label at most this far apart, in font sizes. */
+const LABEL_LINES = 1.6;
+/** A value this far above the first line of its label or below its last, in font sizes. */
+const ROW = 0.8;
+/** Same left edge, in PDF units. */
+const ALIGNED = 3;
+
+interface Label {
+  field: FormField;
+  /** As printed, its lines joined, without the colon. */
+  text: string;
+  phrases: Phrase[];
+  page: number;
+  x0: number;
+  x1: number;
+  /** Baselines of its first and last lines. */
+  top: number;
+  bottom: number;
+  size: number;
+}
+
+const byReading = (a: Phrase, b: Phrase) => a.page - b.page || b.y - a.y || a.x0 - b.x0;
+const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > 0;
+
+/** "Label : value" in one phrase: split after the word ending with the colon. */
+function atColon(p: Phrase): Phrase[] {
+  const k = p.words.findIndex((w, i) => i < p.words.length - 1 && /:\s*$/.test(w.str));
+  if (k < 0) return [p];
+  const part = (words: Word[]): Phrase => ({
+    page: p.page,
+    text: words.map((w) => w.str.trim()).join(' '),
+    words,
+    x0: Math.min(...words.map((w) => w.x0)),
+    x1: Math.max(...words.map((w) => w.x1)),
+    y: p.y,
+    size: p.size,
+  });
+  return [part(p.words.slice(0, k + 1)), ...atColon(part(p.words.slice(k + 1)))];
+}
+
+/** Phrases of the pages, without running headers, footers, page numbers and lone punctuation. */
+function pagePhrases(pages: FormPageInput[]) {
+  const parts = pages.map((p, i) => pageWords(p, i + 1));
+  const all = phrasesOf(parts.flatMap((p) => p.words)).flatMap(atColon).filter((p) => /[\p{L}\p{N}]/u.test(p.text));
+  const inBand = (p: Phrase) => {
+    const h = pages[p.page - 1]?.height || 842;
+    return p.y > h * (1 - BAND) || p.y < h * BAND;
+  };
+  const key = (p: Phrase) => `${foldLabel(p.text)}@${Math.round(p.x0)},${Math.round(p.y)}`;
+  const pagesOf = new Map<string, Set<number>>();
+  for (const p of all) if (inBand(p)) pagesOf.set(key(p), (pagesOf.get(key(p)) ?? new Set()).add(p.page));
+  const phrases = all.filter((p) => !inBand(p) || (!PAGE_NUMBER.test(p.text) && (pagesOf.get(key(p))?.size ?? 0) < 2));
+  return { data: parts.map((p) => p.data), phrases: phrases.sort(byReading) };
+}
+
+/**
+ * Right edge of a label's lines at the height of a value, when the value is
+ * right of them: a value beside the short last line of a label may sit
+ * under its longer first line. Null when the value is not right of it.
+ */
+function rightOf(l: Label, p: Phrase): number | null {
+  const near = l.phrases.filter((q) => Math.abs(q.y - p.y) <= Math.max(q.size, p.size) * ROW);
+  const edge = Math.max(...(near.length ? near : l.phrases).map((q) => q.x1));
+  return edge <= p.x0 + 2 ? edge : null;
+}
+
+/** Reads a form in columns with its model: one block per section. */
+export function readColumns(pages: FormPageInput[], model: FormModel): FormReading {
+  const { data, phrases } = pagePhrases(pages);
+
+  // Titles: of the phrases with a section's words, the largest. The same
+  // words at the end of a label ("equipment:") are not the title.
+  const titles = new Map<Phrase, string>();
+  for (const s of model.sections) {
+    const found = phrases.filter((p) => s.titles.some((t) => foldLabel(t) === foldLabel(p.text)));
+    const size = Math.max(...found.map((p) => p.size));
+    for (const p of found) if (p.size >= size - 0.5) titles.set(p, s.id);
+  }
+  const marks = [...titles].map(([p, id]) => ({ page: p.page, y: p.y, id })).sort((a, b) => a.page - b.page || b.y - a.y);
+  const sectionAt = (p: Phrase): string | null => {
+    let id: string | null = null;
+    for (const m of marks) if (m.page < p.page || (m.page === p.page && m.y > p.y)) id = m.id;
+    return id;
+  };
+  const sectionOf = (id: string | null) => (id ? model.sections.find((s) => s.id === id) : undefined);
+  const fieldsOf = (id: string | null): FormField[] => {
+    const block = sectionOf(id)?.block;
+    return block && !block.free ? block.fields : model.documentFields;
+  };
+
+  // Labels of the model, on one line or two: the longest wording wins.
+  const scopes = new Map<string | null, Phrase[]>();
+  for (const p of phrases) if (!titles.has(p)) scopes.set(sectionAt(p), [...(scopes.get(sectionAt(p)) ?? []), p]);
+  const labels = new Map<string | null, Label[]>();
+  const used = new Set<Phrase>();
+  for (const [scope, list] of scopes) {
+    const index = new Map<string, FormField>();
+    for (const f of fieldsOf(scope)) if (!f.value && !f.checks) for (const l of f.labels) index.set(foldLabel(l), f);
+    const found: Label[] = [];
+    for (const p of list) {
+      if (used.has(p)) continue;
+      const next = list.find((q) => q !== p && !used.has(q) && q.page === p.page && Math.abs(q.x0 - p.x0) <= ALIGNED && p.y - q.y > 0 && p.y - q.y <= Math.max(p.size, q.size) * LABEL_LINES);
+      const two = next ? index.get(foldLabel(`${p.text} ${next.text}`)) : undefined;
+      const one = index.get(foldLabel(p.text));
+      const parts = two && next ? [p, next] : one ? [p] : null;
+      if (!parts) continue;
+      parts.forEach((q) => used.add(q));
+      found.push({
+        field: (two ?? one)!,
+        text: parts.map((q) => q.text).join(' ').replace(/\s*:\s*$/, ''),
+        phrases: parts,
+        page: p.page,
+        x0: Math.min(...parts.map((q) => q.x0)),
+        x1: Math.max(...parts.map((q) => q.x1)),
+        top: parts[0].y,
+        bottom: parts[parts.length - 1].y,
+        size: Math.max(...parts.map((q) => q.size)),
+      });
+    }
+    labels.set(scope, found);
+  }
+
+  // Values: right of the nearest label on their row, else under a column heading.
+  const valuesOf = new Map<Label, Phrase[]>();
+  const left: { p: Phrase; scope: string | null }[] = [];
+  for (const [scope, list] of scopes) {
+    const own = labels.get(scope) ?? [];
+    for (const p of list) {
+      if (used.has(p)) continue;
+      const row = own.filter((l) => l.page === p.page && p.y <= l.top + l.size * ROW && p.y >= l.bottom - l.size * ROW && rightOf(l, p) !== null);
+      const label = row.reduce<Label | null>((a, b) => (!a || rightOf(b, p)! > rightOf(a, p)! ? b : a), null);
+      if (label) valuesOf.set(label, [...(valuesOf.get(label) ?? []), p]);
+      else left.push({ p, scope });
+    }
+  }
+  for (const { p, scope } of left) {
+    // Tables only in sections of blocks: under a document field left empty
+    // lies a note or another label, not its value.
+    const block = sectionOf(scope)?.block;
+    if (!block || block.free) continue;
+    const above = (labels.get(scope) ?? []).filter((l) => l.page === p.page && l.bottom > p.y && overlap(l.x0, l.x1, p.x0, p.x1));
+    const heading = above.reduce<Label | null>((a, b) => (!a || b.bottom < a.bottom ? b : a), null);
+    // A label with a value on its row is no heading: what lies under it is not its value.
+    if (heading && !valuesOf.get(heading)?.some((v) => v.y >= heading.bottom - heading.size * ROW)) valuesOf.set(heading, [...(valuesOf.get(heading) ?? []), p]);
+  }
+
+  const empty = new Set(model.empty.map(foldLabel));
+  const reading: FormReading = { document: [], blocks: [] };
+  const blocks = new Map<string, FormBlock>();
+  for (const [scope, own] of labels) {
+    for (const label of own) {
+      const parts = (valuesOf.get(label) ?? []).sort(byReading);
+      const text = parts.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
+      if (!text || empty.has(foldLabel(text)) || /^[xX\s.]+$/.test(text)) continue;
+      const at = wordsAnchor(parts.flatMap((p) => p.words), data);
+      if (!at) continue;
+      // Phrases on one baseline make a line.
+      const lines: string[] = [];
+      let lastY: number | null = null;
+      for (const p of parts) {
+        if (lastY !== null && Math.abs(p.y - lastY) <= p.size * 0.35) lines[lines.length - 1] += ` ${p.text}`;
+        else lines.push(p.text);
+        lastY = p.y;
+      }
+      const value: FormValue = { label: label.text, field: label.field, unknown: false, text, anchor: at.anchor, whole: at.whole, ...(lines.length > 1 ? { lines } : {}) };
+      const section = sectionOf(scope);
+      if (!section?.block || section.block.free) {
+        reading.document.push(value);
+        continue;
+      }
+      const block = blocks.get(section.id) ?? { sectionId: section.id, index: 0, anchor: value.anchor, values: [] };
+      block.values.push(value);
+      blocks.set(section.id, block);
+    }
+  }
+  for (const s of model.sections) {
+    const b = blocks.get(s.id);
+    if (b) reading.blocks.push(b);
+  }
+  return reading;
+}

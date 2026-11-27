@@ -378,6 +378,7 @@
   "form_issue_no_label": "{{section}}: field without a label",
   "form_issue_no_target": "{{section}}: field \"{{subject}}\" without property or event",
   "form_issue_unknown_link": "section \"{{section}}\": link to an unknown section ({{subject}})",
+  "form_issue_unknown_add_to": "{{section}}: value added to an unknown section or one without blocks ({{subject}})",
   "settings_tab_forms": "Forms",
   "settings_forms_none": "No form model.",
   "settings_forms_import": "Import a model",
