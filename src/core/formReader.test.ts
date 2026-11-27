@@ -407,6 +407,11 @@ describe('lines the model does not read', () => {
     expect(unreadLines(pages, { ...MODEL, ignore: ['service', 'Brigade'] }).map(textOf)).toEqual(['Références']);
   });
 
+  it('still reports a label unknown to the model in a section of free text, not its text', () => {
+    const withSection = normalizeFormModel({ ...draftToRaw(draftFromModel(MODEL)), sections: [{ id: 'refs', title: 'Références', text: true }, ...(draftToRaw(draftFromModel(MODEL)).sections as unknown[])] }).model!;
+    expect(unreadLines(pages, withSection).map(textOf)).toEqual(['Service']);
+  });
+
   it('gives nothing for positional forms and PDF form fields', () => {
     expect(unreadLines(pages, { ...MODEL, layout: 'positional' })).toEqual([]);
     expect(unreadLines(pages, { ...MODEL, layout: 'fields' })).toEqual([]);

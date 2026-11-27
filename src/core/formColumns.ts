@@ -209,7 +209,8 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
   const taken = new Set<Phrase>([...titles.keys(), ...used, ...[...valuesOf.values()].flat()]);
   for (const p of phrases) {
     const section = sectionOf(sectionAt(p));
-    if (section && (!section.block || section.block.free)) taken.add(p);
+    // A label ending with a colon, unknown to the model, is still reported.
+    if (section && (!section.block || section.block.free) && !/:\s*$/.test(p.text)) taken.add(p);
   }
   return { reading, data, phrases, taken, sectionAt };
 }

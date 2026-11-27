@@ -160,6 +160,7 @@ describe('lines of the page qualified in the editor', () => {
     expect(d.sections[0]).toMatchObject({ kind: 'block', startsWith: 'Nom', tag: 'Personnes', nameTemplate: '{Nom}' });
     expect(reread(d).sections[0].block?.startsWith).toEqual(['Nom']);
     expect(lineActions({ text: 'Nom', sectionId: null }, base)).not.toContain('opensBlock');
+    expect(lineActions({ text: 'Nom', sectionId: 'personnes' }, { ...base, layout: 'columns' })).not.toContain('opensBlock');
   });
 
   it('adds a section after the one the line lies in, once', () => {

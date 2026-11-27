@@ -123,9 +123,20 @@ Certaines fiches sont imprimées depuis une page web : chaque libellé est à ga
 
 Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé absent du modèle n'est pas proposé.
 
-L'éditeur occupe le panneau de droite, et le document montre au fur et à mesure les valeurs que le modèle lit. Chaque rubrique en blocs indique le nombre de blocs trouvés.
+L'éditeur occupe le panneau de droite, et le document montre au fur et à mesure les valeurs que le modèle lit. Chaque rubrique en blocs indique le nombre de blocs trouvés. Au survol d'un champ dans l'éditeur, ses valeurs sont encadrées dans le document.
 
-En haut de l'éditeur se règlent le nom du modèle, les textes de la première page qui permettent de le reconnaître, les valeurs ignorées et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
+Pour un formulaire lu ligne par ligne ou une fiche en colonnes, le document signale aussi en jaune le texte que le modèle ne lit pas : ni titre, ni libellé, ni valeur. Le texte des rubriques de type « Texte » n'est pas signalé, sauf un libellé inconnu du modèle. Le nombre de passages signalés figure en bas de l'éditeur, et un clic sur ce nombre mène au passage suivant.
+
+Un clic sur un passage signalé propose de le prendre comme :
+
+- **Libellé de champ** : un champ est ajouté à sa rubrique, ou aux informations générales avant le premier titre ;
+- **Libellé qui ouvre un bloc** : sa rubrique devient une rubrique en blocs, ouverte par ce libellé (formulaires lus ligne par ligne) ;
+- **Titre de rubrique** : une rubrique est ajoutée, de type « Document » ;
+- **Ne plus signaler** : le début de la ligne, jusqu'au premier chiffre, rejoint les textes à ne pas signaler. Un pied de page daté reste ainsi ignoré sur les documents suivants.
+
+L'éditeur ouvre ensuite la rubrique concernée.
+
+En haut de l'éditeur se règlent le nom du modèle, les textes de la première page qui permettent de le reconnaître, les valeurs ignorées, les textes à ne pas signaler et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
 
 Pour chaque rubrique, choisissez son type :
 
@@ -210,6 +221,7 @@ Exemple :
 | `id`, `name` | Identifiant et nom du modèle. Importer un modèle de même identifiant remplace le précédent |
 | `signature` | Textes qui doivent tous figurer sur la première page pour que le modèle soit proposé |
 | `empty` | Valeurs ignorées. Une valeur faite seulement de X (texte masqué) l'est aussi |
+| `ignore` | Facultatif. Débuts de ligne que l'éditeur ne signale pas comme non lus (pied de page, date d'édition). Sans effet sur la lecture du document |
 | `document.fields` | Informations générales, ajoutées comme propriétés de l'élément qui porte le document. Elles sont lues partout hors des blocs à libellés, y compris dans une rubrique de texte ou entre les objets d'un bloc libre |
 | `sections[].title` | Titre de la rubrique, tel qu'il figure dans le document. Une liste est acceptée pour plusieurs formulations |
 | `block.startsWith` | Libellé qui ouvre un nouveau bloc. `*` ouvre un bloc à chaque ligne commençant par un astérisque ou un tiret |

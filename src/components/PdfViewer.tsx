@@ -2122,6 +2122,13 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       list.push({ key: f.key, start: f.start, end: f.end, color: FORM_COLOR, ...(focused(f) ? { focused: true as const } : {}) });
       byPage.set(f.page, list);
     }
+    // A field read but not offered has no mark of its own: its values drawn here.
+    for (const v of focusedValues) {
+      if (formMarks.some((f) => f.page === v.page && f.start === v.start && f.end === v.end)) continue;
+      const list = byPage.get(v.page) ?? [];
+      list.push({ key: `focus:${v.page}:${v.start}:${v.end}`, start: v.start, end: v.end, color: FORM_COLOR, focused: true });
+      byPage.set(v.page, list);
+    }
     for (const u of unreadMarks) {
       const list = byPage.get(u.page) ?? [];
       list.push({ key: `unread:${u.page}:${u.start}`, start: u.start, end: u.end, color: UNREAD_COLOR, unread: true });

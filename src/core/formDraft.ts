@@ -570,10 +570,11 @@ export function ignoredStart(text: string): string {
   return hasLetter(head) ? head : t;
 }
 
-/** Actions offered for a line: opening a block needs a section. */
+/** Actions offered for a line: opening a block needs a section, and a form read line by line (otherwise one block per section). */
 export function lineActions(target: LineTarget, draft: FormDraft): LineAction[] {
   const section = draft.sections.find((s) => s.id === target.sectionId);
-  return section && (section.kind === 'block' || section.kind === 'document') ? ['label', 'opensBlock', 'title', 'ignore'] : ['label', 'title', 'ignore'];
+  const opens = !draft.layout && section && (section.kind === 'block' || section.kind === 'document');
+  return opens ? ['label', 'opensBlock', 'title', 'ignore'] : ['label', 'title', 'ignore'];
 }
 
 /**

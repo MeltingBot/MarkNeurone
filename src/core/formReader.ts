@@ -671,8 +671,9 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
     }
     if (section) sectionOfLine.set(line, section.id);
     const def = section?.block;
-    // A section of free text is left to the usual highlighting.
-    if (section && !def) taken.add(line);
+    // A section of free text is left to the usual highlighting; a label in
+    // it, unknown to the model, is still reported (a section just added).
+    if (section && !def && !onlyIn(line, labelFonts) && labelColumn(line) === null) taken.add(line);
     if (!def) {
       // Outside blocks: only the document's fields are read.
       const hit = matchLabel(line, docIndex);

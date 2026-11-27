@@ -170,4 +170,10 @@ describe('phrases a form in columns does not read', () => {
   it('gives the phrases that are neither title, label nor value, running lines left out', () => {
     expect(unreadLines(pages, MODEL).map(textOf)).toEqual(['(Information à vérifier auprès du service)', 'Numéro']);
   });
+
+  it('still reports a label ending with a colon in a section of free text', () => {
+    const sheet = page([...SHEET, ['Garantie :', 40, 590, 'L'], ['Deux ans', 200, 590, 'V']]);
+    const read = (p: FormPageInput) => pdfPageText(p.items).text;
+    expect(unreadLines([sheet], MODEL).map((u) => read(sheet).slice(u.start, u.end))).toEqual(['Fiche de démonstration', '(Information à vérifier auprès du service)', 'Garantie :']);
+  });
 });
