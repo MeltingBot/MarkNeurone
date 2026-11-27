@@ -50,7 +50,7 @@ import { loadViewPrefs, saveViewPrefs } from '../services/viewPrefs.ts';
 import { getProfile, getSettings, getSettingsVersion, subscribeSettings } from '../services/settingsStore.ts';
 import { isMapPickerOpen } from '../services/mapPicker.ts';
 import { ReaderContextMenu, type MenuItem } from './ReaderContextMenu.tsx';
-import { matchesSignature, readForm, unreadLines, type UnreadLine, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
+import { matchesSignature, readForm, unreadLines, valuesOfField, type UnreadLine, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
 import { blockDraft, documentRows, formHighlights, type FormHighlight } from '../core/formSession.ts';
 import { DOCUMENT_KEY, FormPanel } from './FormPanel.tsx';
 import { FormModelEditor } from './FormModelEditor.tsx';
@@ -225,6 +225,8 @@ interface PageSuggestion {
   color: string;
   /** Text the form model being edited does not read. */
   unread?: true;
+  /** Value of the field hovered in the model editor. */
+  focused?: true;
 }
 
 function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, root, highlights, arcs, searchHits, suggestions, zoneMode, onZone, ocr, marks, onMark }: PageProps) {
@@ -238,7 +240,7 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
   /** Bumped when the text layer has been (re)built, to place search boxes. */
   const [textVersion, setTextVersion] = React.useState(0);
   const [searchBoxes, setSearchBoxes] = React.useState<{ rect: Rect; current: boolean }[]>([]);
-  const [suggestionBoxes, setSuggestionBoxes] = React.useState<{ key: string; rect: Rect; color: string; unread?: true }[]>([]);
+  const [suggestionBoxes, setSuggestionBoxes] = React.useState<{ key: string; rect: Rect; color: string; unread?: true; focused?: true }[]>([]);
   /** Rectangle being drawn in zone mode, in page CSS pixels. */
   const [drawing, setDrawing] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const scaleRef = React.useRef(scale);
@@ -364,7 +366,7 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
       setSuggestionBoxes([]);
       return;
     }
-    setSuggestionBoxes(suggestions.flatMap((s) => rangeBoxes(textDiv, s.start, s.end).map((rect, i) => ({ key: `${s.key}-${i}`, rect, color: s.color, unread: s.unread }))));
+    setSuggestionBoxes(suggestions.flatMap((s) => rangeBoxes(textDiv, s.start, s.end).map((rect, i) => ({ key: `${s.key}-${i}`, rect, color: s.color, unread: s.unread, focused: s.focused }))));
   }, [suggestions, textVersion, near, scale]);
 
   const width = Math.floor(size.width * scale);
@@ -409,8 +411,8 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
                 top: box.rect.top - 1,
                 width: box.rect.right - box.rect.left + 2,
                 height: box.rect.bottom - box.rect.top + 2,
-                background: `color-mix(in srgb, ${box.color} ${box.unread ? 18 : 12}%, transparent)`,
-                ...(box.unread ? {} : { outline: `1px dashed color-mix(in srgb, ${box.color} 70%, transparent)` }),
+                background: `color-mix(in srgb, ${box.color} ${box.unread ? 18 : box.focused ? 24 : 12}%, transparent)`,
+                ...(box.unread ? {} : box.focused ? { outline: `2px solid ${box.color}` } : { outline: `1px dashed color-mix(in srgb, ${box.color} 70%, transparent)` }),
                 borderRadius: 2,
               },
             })))
@@ -1463,7 +1465,16 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
               id: action,
               label: t(`model_line_${action}`),
               icon: icons[action],
-              action: () => setModelDraft((d) => (d ? applyLineAction(d, unread, action) : d)),
+              action: () => {
+                const next = applyLineAction(modelDraft, unread, action);
+                setModelDraft(next);
+                if (action === 'ignore' || next === modelDraft) return;
+                // The section the line went to, opened in the editor.
+                const into = action === 'title'
+                  ? next.sections.find((s) => !modelDraft.sections.some((o) => o.id === s.id))?.id
+                  : modelDraft.sections.find((s) => s.id === unread.sectionId && (s.kind === 'block' || s.kind === 'document'))?.id ?? '__header';
+                if (into) setEditorFocus((f) => ({ sectionId: into, n: (f?.n ?? 0) + 1 }));
+              },
             })),
           ],
         });
@@ -2002,6 +2013,12 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
   /** While a model is edited: the text of the document it does not read. */
   const unreadMarks = React.useMemo(() => (modelDraft && formModel ? unreadLines(formPages, formModel) : []), [modelDraft, formModel, formPages]);
   const [unreadIndex, setUnreadIndex] = React.useState(0);
+  const [hoveredField, setHoveredField] = React.useState<{ sectionId: string | null; label: string } | null>(null);
+  const [editorFocus, setEditorFocus] = React.useState<{ sectionId: string; n: number } | null>(null);
+  const focusedValues = React.useMemo(
+    () => (modelDraft && hoveredField && formReading ? valuesOfField(formReading, hoveredField.sectionId, hoveredField.label) : []),
+    [modelDraft, hoveredField, formReading],
+  );
   /** A new model from the document's fonts, or the open model with the labels it lacks. */
   const editModel = (model: FormModel | null) => {
     const detected = draftFromPages(formPages, model?.name ?? '');
@@ -2099,9 +2116,10 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       list.push({ key: s.key, start: s.start, end: s.end, color });
       byPage.set(s.page, list);
     }
+    const focused = (f: { page: number; start: number; end: number }) => focusedValues.some((v) => v.page === f.page && v.start === f.start && v.end === f.end);
     for (const f of formMarks) {
       const list = byPage.get(f.page) ?? [];
-      list.push({ key: f.key, start: f.start, end: f.end, color: FORM_COLOR });
+      list.push({ key: f.key, start: f.start, end: f.end, color: FORM_COLOR, ...(focused(f) ? { focused: true as const } : {}) });
       byPage.set(f.page, list);
     }
     for (const u of unreadMarks) {
@@ -2110,7 +2128,7 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       byPage.set(u.page, list);
     }
     return byPage;
-  }, [suggestions, elements, tagSetMap, formMarks, unreadMarks]);
+  }, [suggestions, elements, tagSetMap, formMarks, unreadMarks, focusedValues]);
 
   /** Form value under a click, measured on the rendered text layer. */
   const formMarkAt = (target: EventTarget | null, x: number, y: number): FormHighlight | null => {
@@ -2703,6 +2721,8 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       reading: formReading,
       issues: drafted?.dropped ?? [],
       unread: unreadMarks.length,
+      onHoverField: setHoveredField,
+      focus: editorFocus,
       onNextUnread: () => {
         if (!unreadMarks.length) return;
         const i = unreadIndex % unreadMarks.length;

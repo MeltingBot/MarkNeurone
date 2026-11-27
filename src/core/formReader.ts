@@ -772,6 +772,17 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
   return { reading, lines, data, taken, sectionOfLine };
 }
 
+/**
+ * Where the values of a field of the model were read: the document's fields
+ * (sectionId null), or the field of that section in each of its blocks.
+ */
+export function valuesOfField(reading: FormReading, sectionId: string | null, label: string): ValueAnchor[] {
+  const key = foldLabel(label);
+  if (!key) return [];
+  const pool = sectionId === null ? reading.document : reading.blocks.filter((b) => b.sectionId === sectionId).flatMap((b) => b.values);
+  return pool.filter((v) => foldLabel(v.label) === key || v.field?.labels.some((l) => foldLabel(l) === key)).map((v) => v.anchor);
+}
+
 /** Value of a block for a label of the model, or else the property of a field (element name templates). */
 export function blockValue(block: FormBlock, label: string): string | undefined {
   return valueFor(block.values, label)?.text;

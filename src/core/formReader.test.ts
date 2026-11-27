@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeFormModel, type FormModel } from './formModel.ts';
 import { draftFromModel, draftToRaw } from './formDraft.ts';
 import { blockDraft } from './formSession.ts';
-import { blockValue, keyValuePairs, matchesSignature, readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
+import { blockValue, keyValuePairs, matchesSignature, readForm, unreadLines, valuesOfField, type FormPageInput, type FormTextItem } from './formReader.ts';
 import { pdfPageText } from './pageText.ts';
 
 // Fictional form: titles in font T, labels in font L, values in font V.
@@ -410,6 +410,18 @@ describe('lines the model does not read', () => {
   it('gives nothing for positional forms and PDF form fields', () => {
     expect(unreadLines(pages, { ...MODEL, layout: 'positional' })).toEqual([]);
     expect(unreadLines(pages, { ...MODEL, layout: 'fields' })).toEqual([]);
+  });
+});
+
+describe('valuesOfField', () => {
+  const reading = readForm([page(FIRST_PAGE)], MODEL);
+  const text = pdfPageText(page(FIRST_PAGE).items).text;
+  const textOf = (a: { start: number; end: number }) => text.slice(a.start, a.end);
+
+  it('gives the values of a field in every block of its section, or of the document', () => {
+    expect(valuesOfField(reading, 'faits', 'Qualification').map(textOf)).toEqual(['Vol de matériel', 'Dégradation']);
+    expect(valuesOfField(reading, null, 'référence').map(textOf)).toEqual(['FS-2026-0417']);
+    expect(valuesOfField(reading, 'faits', '')).toEqual([]);
   });
 });
 

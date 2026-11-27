@@ -23,6 +23,10 @@ interface Props {
   /** Passages of the document the model does not read, and going to the next. */
   unread: number;
   onNextUnread: () => void;
+  /** A field hovered: its values are shown on the page. Section null: a field of the document. */
+  onHoverField: (field: { sectionId: string | null; label: string } | null) => void;
+  /** Section to open and show, after a line of the page went to it ('__header' before the first title); `n` tells a new request. */
+  focus: { sectionId: string; n: number } | null;
   canSave: boolean;
   onSave: () => void;
   onExport: () => void;
@@ -41,7 +45,7 @@ const KINDS: DraftSectionKind[] = ['document', 'block', 'list', 'text', 'note'];
 const LIST_SEPARATOR = ' ; ';
 const splitList = (s: string) => s.split(';').map((x) => x.trim()).filter(Boolean);
 
-function FieldRows(p: { fields: DraftField[]; allowEvent: boolean; onChange: (fields: DraftField[]) => void }) {
+function FieldRows(p: { fields: DraftField[]; allowEvent: boolean; onChange: (fields: DraftField[]) => void; onHover: (label: string | null) => void }) {
   const { h, t } = host();
   const typesOf = (f: DraftField): DraftFieldType[] =>
     f.type === 'checks' ? ['checks', 'skip']
@@ -52,7 +56,7 @@ function FieldRows(p: { fields: DraftField[]; allowEvent: boolean; onChange: (fi
       const set = (patch: Partial<DraftField>) => p.onChange(p.fields.map((x, j) => (j === i ? { ...x, ...patch } : x)));
       const muted = f.type === 'skip' || f.type === 'read';
       const composed = f.template !== undefined;
-      return h('div', { key: `${f.label}-${i}`, className: 'space-y-0.5' },
+      return h('div', { key: `${f.label}-${i}`, className: 'space-y-0.5', onMouseEnter: () => p.onHover(f.label), onMouseLeave: () => p.onHover(null) },
         composed
           ? h('div', { className: 'flex items-center gap-1' },
               h('span', { className: 'text-[11px] font-medium text-text-secondary shrink-0' }, t('model_composed')),
@@ -90,7 +94,7 @@ function FieldRows(p: { fields: DraftField[]; allowEvent: boolean; onChange: (fi
     }, t('model_add_composed')));
 }
 
-function SectionBody(p: { draft: FormDraft; section: DraftSection; tagSets: ZnTagSet[]; onChange: (s: DraftSection) => void }) {
+function SectionBody(p: { draft: FormDraft; section: DraftSection; tagSets: ZnTagSet[]; onChange: (s: DraftSection) => void; onHover: (label: string | null) => void }) {
   const { h, t } = host();
   const { section: s } = p;
   const set = (patch: Partial<DraftSection>) => p.onChange({ ...s, ...patch });
@@ -121,7 +125,7 @@ function SectionBody(p: { draft: FormDraft; section: DraftSection; tagSets: ZnTa
     s.kind === 'block' || s.kind === 'document'
       ? h('div', { className: 'space-y-1' },
           h('label', { className: S.LABEL }, t('model_fields')),
-          h(FieldRows, { fields: s.fields, allowEvent: s.kind === 'block', onChange: (fields: DraftField[]) => set({ fields }) }))
+          h(FieldRows, { fields: s.fields, allowEvent: s.kind === 'block', onChange: (fields: DraftField[]) => set({ fields }), onHover: p.onHover }))
       : null,
     (s.kind === 'block' || s.kind === 'list') && others.length
       ? h('div', { className: 'space-y-1' },
@@ -163,6 +167,15 @@ export function FormModelEditor(p: Props) {
     else next.add(id);
     setOpenIds(next);
   };
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!p.focus) return;
+    const id = p.focus.sectionId;
+    setOpenIds((ids) => (ids.has(id) ? ids : new Set([...ids, id])));
+    // After the section opened.
+    requestAnimationFrame(() => listRef.current?.querySelector(`[data-section="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }, [p.focus?.n]);
+  const hoverIn = (sectionId: string | null) => (label: string | null) => p.onHoverField(label ? { sectionId, label } : null);
   const set = (patch: Partial<FormDraft>) => p.onChange({ ...draft, ...patch });
   const setSection = (s: DraftSection) => set({ sections: draft.sections.map((o) => (o.id === s.id ? s : o)) });
   const countOf = (s: DraftSection) => (p.reading ? p.reading.blocks.filter((b) => b.sectionId === s.id).length : 0);
@@ -187,7 +200,7 @@ export function FormModelEditor(p: Props) {
       h('button', { type: 'button', onClick: p.onClose, title: t('model_close'), 'aria-label': t('model_close'), className: `${S.ICON_BUTTON} shrink-0` }, h(X, { size: 14 })),
       h('button', { type: 'button', onClick: p.onCollapse, title: t('sheet_collapse'), 'aria-label': t('sheet_collapse'), className: `${S.ICON_BUTTON} shrink-0` },
         h(api.icons.PanelRightClose, { size: 14 }))),
-    h('div', { className: 'flex-1 min-h-0 overflow-y-auto' },
+    h('div', { ref: listRef, className: 'flex-1 min-h-0 overflow-y-auto' },
       h('div', { className: `${S.SECTION} px-4 py-3 space-y-3` },
         textInput(t('model_title'), draft.name, (name) => set({ name })),
         textInput(t('model_signature'), draft.signature.join(LIST_SEPARATOR), (v) => set({ signature: splitList(v) })),
@@ -197,16 +210,16 @@ export function FormModelEditor(p: Props) {
           : textInput(t('model_ignore'), (draft.ignore ?? []).join(LIST_SEPARATOR), (v) => set({ ignore: splitList(v) })),
         textInput(t('model_document_link'), draft.documentLink, (documentLink) => set({ documentLink }), t('model_document_link_placeholder'))),
       draft.header.length
-        ? h('div', { className: S.SECTION },
+        ? h('div', { className: S.SECTION, 'data-section': '__header' },
             header('__header', t('model_header'), null, t('model_kind_document')),
             openIds.has('__header')
-              ? h('div', { className: S.SECTION_BODY }, h(FieldRows, { fields: draft.header, allowEvent: false, onChange: (fields: DraftField[]) => set({ header: fields }) }))
+              ? h('div', { className: S.SECTION_BODY }, h(FieldRows, { fields: draft.header, allowEvent: false, onChange: (fields: DraftField[]) => set({ header: fields }), onHover: hoverIn(null) }))
               : null)
         : null,
       draft.sections.map((s) =>
-        h('div', { key: s.id, className: S.SECTION },
+        h('div', { key: s.id, className: S.SECTION, 'data-section': s.id },
           header(s.id, s.title, s.kind === 'block' || s.kind === 'list' ? countOf(s) : null, t(`model_kind_${s.kind}`)),
-          openIds.has(s.id) ? h('div', { className: S.SECTION_BODY }, h(SectionBody, { draft, section: s, tagSets, onChange: setSection })) : null))),
+          openIds.has(s.id) ? h('div', { className: S.SECTION_BODY }, h(SectionBody, { draft, section: s, tagSets, onChange: setSection, onHover: hoverIn(s.kind === 'document' ? null : s.id) })) : null))),
     h('div', { className: 'px-4 py-3 border-t border-border-default bg-bg-secondary space-y-2' },
       p.issues.length ? h('div', { className: `${S.HINT} text-warning break-words` }, p.issues.map(issueText).join(' ; ')) : null,
       p.unread
