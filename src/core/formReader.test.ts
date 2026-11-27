@@ -402,6 +402,11 @@ describe('lines the model does not read', () => {
     expect(unreadLines(pages, MODEL).map(textOf)).toEqual(['Références', 'Service', 'Brigade fictive']);
   });
 
+  it('tells the section of each line, and leaves out the beginnings the model ignores', () => {
+    expect(unreadLines(pages, MODEL).map((u) => u.sectionId)).toEqual([null, null, null]);
+    expect(unreadLines(pages, { ...MODEL, ignore: ['service', 'Brigade'] }).map(textOf)).toEqual(['Références']);
+  });
+
   it('gives nothing for positional forms and PDF form fields', () => {
     expect(unreadLines(pages, { ...MODEL, layout: 'positional' })).toEqual([]);
     expect(unreadLines(pages, { ...MODEL, layout: 'fields' })).toEqual([]);

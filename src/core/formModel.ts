@@ -57,6 +57,8 @@ export interface FormModel {
   signature: string[];
   /** Values read as empty. */
   empty: string[];
+  /** Beginnings of lines the model editor does not report as unread (a footer, a date of issue). */
+  ignore?: string[];
   /** Fields outside blocks: properties of the element carrying the document. */
   documentFields: FormField[];
   sections: FormSection[];
@@ -230,6 +232,7 @@ export function normalizeFormModel(raw: unknown): { model: FormModel | null; dro
       name,
       signature,
       empty: textList(m.empty),
+      ...(textList(m.ignore).length ? { ignore: textList(m.ignore) } : {}),
       documentFields,
       sections,
       ...(text(m.documentLink) ? { documentLink: text(m.documentLink) } : {}),

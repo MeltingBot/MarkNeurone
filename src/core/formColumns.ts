@@ -8,7 +8,7 @@
 // for positional forms.
 
 import { foldLabel, type FormField, type FormModel } from './formModel.ts';
-import type { FormBlock, FormPageInput, FormReading, FormValue, ValueAnchor } from './formReader.ts';
+import { reported, type FormBlock, type FormPageInput, type FormReading, type FormValue, type UnreadLine } from './formReader.ts';
 import { pageWords, phrasesOf, wordRuns, wordsAnchor, type Phrase, type Word } from './formPositional.ts';
 
 const BAND = 0.1;
@@ -85,10 +85,11 @@ export function readColumns(pages: FormPageInput[], model: FormModel): FormReadi
 }
 
 /** Phrases the model does not read: neither title, label nor value, outside sections of free text. */
-export function unreadColumns(pages: FormPageInput[], model: FormModel): ValueAnchor[] {
-  const { data, phrases, taken } = traceColumns(pages, model);
-  const signature = new Set(model.signature.map(foldLabel));
-  return phrases.filter((p) => !taken.has(p) && !signature.has(foldLabel(p.text))).flatMap((p) => wordRuns(p.words, data[p.page - 1]).map(([start, end]) => ({ page: p.page, start, end })));
+export function unreadColumns(pages: FormPageInput[], model: FormModel): UnreadLine[] {
+  const { data, phrases, taken, sectionAt } = traceColumns(pages, model);
+  return phrases
+    .filter((p) => !taken.has(p) && reported(p.text, model))
+    .flatMap((p) => wordRuns(p.words, data[p.page - 1]).map(([start, end]) => ({ page: p.page, start, end, text: p.text, sectionId: sectionAt(p) })));
 }
 
 function traceColumns(pages: FormPageInput[], model: FormModel) {
@@ -210,5 +211,5 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
     const section = sectionOf(sectionAt(p));
     if (section && (!section.block || section.block.free)) taken.add(p);
   }
-  return { reading, data, phrases, taken };
+  return { reading, data, phrases, taken, sectionAt };
 }

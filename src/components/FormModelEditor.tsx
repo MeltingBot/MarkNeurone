@@ -192,6 +192,9 @@ export function FormModelEditor(p: Props) {
         textInput(t('model_title'), draft.name, (name) => set({ name })),
         textInput(t('model_signature'), draft.signature.join(LIST_SEPARATOR), (v) => set({ signature: splitList(v) })),
         textInput(t('model_empty'), draft.empty.join(LIST_SEPARATOR), (v) => set({ empty: splitList(v) })),
+        draft.layout === 'positional' || draft.layout === 'fields'
+          ? null
+          : textInput(t('model_ignore'), (draft.ignore ?? []).join(LIST_SEPARATOR), (v) => set({ ignore: splitList(v) })),
         textInput(t('model_document_link'), draft.documentLink, (documentLink) => set({ documentLink }), t('model_document_link_placeholder'))),
       draft.header.length
         ? h('div', { className: S.SECTION },

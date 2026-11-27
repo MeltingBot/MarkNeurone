@@ -50,7 +50,7 @@ import { loadViewPrefs, saveViewPrefs } from '../services/viewPrefs.ts';
 import { getProfile, getSettings, getSettingsVersion, subscribeSettings } from '../services/settingsStore.ts';
 import { isMapPickerOpen } from '../services/mapPicker.ts';
 import { ReaderContextMenu, type MenuItem } from './ReaderContextMenu.tsx';
-import { matchesSignature, readForm, unreadLines, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
+import { matchesSignature, readForm, unreadLines, type UnreadLine, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
 import { blockDraft, documentRows, formHighlights, type FormHighlight } from '../core/formSession.ts';
 import { DOCUMENT_KEY, FormPanel } from './FormPanel.tsx';
 import { FormModelEditor } from './FormModelEditor.tsx';
@@ -58,7 +58,7 @@ import { FormModelsPanel } from './FormModelsPanel.tsx';
 import { widgetsOf } from '../core/formPositional.ts';
 import { downloadModel, readModelFile, removeModel, storeModel } from '../services/formModelFiles.ts';
 import type { ModelIssue } from '../core/formModel.ts';
-import { draftFromModel, draftFromPages, draftToRaw, withDetected, type FormDraft } from '../core/formDraft.ts';
+import { applyLineAction, draftFromModel, draftFromPages, draftToRaw, lineActions, withDetected, type FormDraft, type LineAction } from '../core/formDraft.ts';
 import { normalizeFormModel, type FormModel } from '../core/formModel.ts';
 import { handOverView, isElement, readerDocument, readerWindow, takeView } from '../services/readerWindow.ts';
 
@@ -1451,6 +1451,24 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
         selectHighlight(hit, e.ctrlKey || e.metaKey);
         return;
       }
+      const unread = modelDraft ? unreadAt(e.target, e.clientX, e.clientY) : null;
+      if (unread && modelDraft) {
+        const icons: Record<LineAction, ReactTypes.ElementType> = { label: api.icons.Tag, opensBlock: api.icons.Rows3, title: api.icons.Heading, ignore: api.icons.EyeOff };
+        setMenu({
+          x: e.clientX,
+          y: e.clientY,
+          header: `« ${unread.text.length > 40 ? `${unread.text.slice(0, 40)}…` : unread.text} »`,
+          sections: [
+            lineActions(unread, modelDraft).map((action) => ({
+              id: action,
+              label: t(`model_line_${action}`),
+              icon: icons[action],
+              action: () => setModelDraft((d) => (d ? applyLineAction(d, unread, action) : d)),
+            })),
+          ],
+        });
+        return;
+      }
       const formHit = modelDraft ? null : formMarkAt(e.target, e.clientX, e.clientY);
       if (formHit) {
         setFormSelected(formHit.blockKey ?? DOCUMENT_KEY);
@@ -2106,6 +2124,22 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     return (
       formMarks.find(
         (f) => f.page === page && rangeBoxes(layer, f.start, f.end).some((r) => px >= r.left - 1 && px <= r.right + 1 && py >= r.top - 1 && py <= r.bottom + 1),
+      ) ?? null
+    );
+  };
+
+  /** Passage the edited model does not read, under a click. */
+  const unreadAt = (target: EventTarget | null, x: number, y: number): UnreadLine | null => {
+    const pageEl = isElement(target) ? (target.closest('.mn-page') as HTMLElement | null) : null;
+    const layer = pageEl?.querySelector('.textLayer') as HTMLElement | null;
+    if (!pageEl || !layer || !unreadMarks.length) return null;
+    const page = Number(pageEl.dataset.pageNumber);
+    const origin = layer.getBoundingClientRect();
+    const px = x - origin.left;
+    const py = y - origin.top;
+    return (
+      unreadMarks.find(
+        (u) => u.page === page && rangeBoxes(layer, u.start, u.end).some((r) => px >= r.left - 1 && px <= r.right + 1 && py >= r.top - 1 && py <= r.bottom + 1),
       ) ?? null
     );
   };

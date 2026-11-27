@@ -53,6 +53,8 @@ export interface FormDraft {
   name: string;
   signature: string[];
   empty: string[];
+  /** Beginnings of lines not reported as unread. */
+  ignore?: string[];
   documentLink: string;
   /** Fields before the first title: always the document's. */
   header: DraftField[];
@@ -242,6 +244,7 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
     name: d.name,
     signature: d.signature.filter((s) => s.trim()),
     empty: d.empty.filter((s) => s.trim()),
+    ...(d.ignore?.some((s) => s.trim()) ? { ignore: d.ignore.filter((s) => s.trim()) } : {}),
     ...(d.documentLink.trim() ? { documentLink: d.documentLink.trim() } : {}),
     ...(d.layout ? { layout: d.layout } : {}),
     document: { fields: documentFields },
@@ -283,6 +286,7 @@ export function draftFromModel(m: FormModel): FormDraft {
     name: m.name,
     signature: m.signature,
     empty: m.empty,
+    ...(m.ignore?.length ? { ignore: m.ignore } : {}),
     documentLink: m.documentLink ?? '',
     header: m.documentFields.map(fieldOf),
     ...(m.layout ? { layout: m.layout } : {}),
@@ -540,4 +544,81 @@ function draftFields(pages: FormPageInput[], name: string): FormDraft | null {
     sections,
     layout: 'fields',
   };
+}
+
+// ─── Lines of the page qualified in the editor ───────────────
+
+export type LineAction = 'label' | 'title' | 'opensBlock' | 'ignore';
+
+/** A line of the document the model does not read, as the editor shows it. */
+export interface LineTarget {
+  text: string;
+  /** Section the line lies in; null before the first title. */
+  sectionId: string | null;
+}
+
+/** "Label : value" > "Label"; a label alone stays whole. */
+export function labelOfLine(text: string): string {
+  const m = /^(.+?)\s*:(?:\s|$)/.exec(text.trim());
+  return (m ? m[1] : text).replace(/\s*:\s*$/, '').trim();
+}
+
+/** What "ignore" keeps of a line: up to its first digit, so that a date or a number changing from one document to the next does not matter. */
+export function ignoredStart(text: string): string {
+  const t = text.trim();
+  const head = t.split(/\d/)[0].trim();
+  return hasLetter(head) ? head : t;
+}
+
+/** Actions offered for a line: opening a block needs a section. */
+export function lineActions(target: LineTarget, draft: FormDraft): LineAction[] {
+  const section = draft.sections.find((s) => s.id === target.sectionId);
+  return section && (section.kind === 'block' || section.kind === 'document') ? ['label', 'opensBlock', 'title', 'ignore'] : ['label', 'title', 'ignore'];
+}
+
+/**
+ * The draft with a line of the page qualified. A label goes to the fields
+ * of its section (the header before the first title), or turns on a field
+ * already listed unused; a title makes a section; a label opening a block
+ * makes its section one of blocks; an ignored line is no longer reported.
+ */
+export function applyLineAction(draft: FormDraft, target: LineTarget, action: LineAction): FormDraft {
+  if (action === 'ignore') {
+    const start = ignoredStart(target.text);
+    const ignore = draft.ignore ?? [];
+    return ignore.some((s) => foldLabel(s) === foldLabel(start)) ? draft : { ...draft, ignore: [...ignore, start] };
+  }
+  if (action === 'title') {
+    const title = target.text.trim().replace(/\s*:\s*$/, '');
+    if (draft.sections.some((s) => [s.title, ...(s.otherTitles ?? [])].some((t) => foldLabel(t) === foldLabel(title)))) return draft;
+    let id = slug(title);
+    for (let n = 2; draft.sections.some((s) => s.id === id); n++) id = `${slug(title)}-${n}`;
+    const at = draft.sections.findIndex((s) => s.id === target.sectionId) + 1;
+    const section: DraftSection = { id, title, kind: 'document', fields: [], startsWith: '', tag: '', nameTemplate: '', links: [] };
+    return { ...draft, sections: [...draft.sections.slice(0, at), section, ...draft.sections.slice(at)] };
+  }
+  const label = labelOfLine(target.text);
+  const withField = (fields: DraftField[]): DraftField[] => {
+    const i = fields.findIndex((f) => [f.label, ...(f.aliases ?? [])].some((l) => foldLabel(l) === foldLabel(label)));
+    if (i < 0) return [...fields, { label, property: label, type: 'text' }];
+    return fields[i].type === 'skip' ? fields.map((f, j) => (j === i ? { ...f, type: 'text' as const } : f)) : fields;
+  };
+  const section = draft.sections.find((s) => s.id === target.sectionId);
+  if (!section || section.kind === 'text' || section.kind === 'note' || section.kind === 'list') {
+    // Outside the sections of fields: a field of the document.
+    if (action !== 'label') return draft;
+    return { ...draft, header: withField(draft.header) };
+  }
+  const fields = withField(section.fields);
+  const changed: DraftSection = action === 'opensBlock'
+    ? {
+        ...section,
+        kind: 'block',
+        fields,
+        startsWith: fields.find((f) => [f.label, ...(f.aliases ?? [])].some((l) => foldLabel(l) === foldLabel(label)))!.label,
+        tag: section.tag || tagOf(section.title),
+        nameTemplate: section.nameTemplate || `{${label}}`,
+      }
+    : { ...section, fields };
+  return { ...draft, sections: draft.sections.map((s) => (s === section ? changed : s)) };
 }

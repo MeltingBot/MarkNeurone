@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { draftFromModel, draftFromPages, draftToRaw, withDetected } from './formDraft.ts';
+import { applyLineAction, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
 
 // Fictional form: titles in font T (larger), labels in L, values in V.
 type Row = [string, 'T' | 'L' | 'V'];
@@ -118,5 +118,60 @@ describe('draftFromModel', () => {
       ],
     }).model!;
     expect(normalizeFormModel(draftToRaw(draftFromModel(model))).model).toEqual(model);
+  });
+});
+
+describe('lines of the page qualified in the editor', () => {
+  const base: FormDraft = {
+    id: 'fiche',
+    name: 'Fiche',
+    signature: ['Fiche'],
+    empty: [],
+    documentLink: '',
+    header: [{ label: 'Référence', property: 'Référence', type: 'text' }],
+    sections: [
+      { id: 'personnes', title: 'Personnes', kind: 'document', fields: [{ label: 'Profession', property: 'Profession', type: 'skip' }], startsWith: '', tag: '', nameTemplate: '', links: [] },
+      { id: 'recit', title: 'Récit', kind: 'text', fields: [], startsWith: '', tag: '', nameTemplate: '', links: [] },
+    ],
+  };
+  const reread = (d: FormDraft) => normalizeFormModel(draftToRaw(d)).model!;
+
+  it('takes the label of a "Label : value" line, and a beginning without the digits to ignore', () => {
+    expect(labelOfLine('Service : Brigade fictive')).toBe('Service');
+    expect(labelOfLine('Capital social')).toBe('Capital social');
+    expect(labelOfLine('Heure 12:30')).toBe('Heure 12:30');
+    expect(ignoredStart('R.C.S. Niort - 18/10/2026 09:12:44')).toBe('R.C.S. Niort -');
+    expect(ignoredStart('2026-0417')).toBe('2026-0417');
+  });
+
+  it('adds a label before the first title to the fields of the document', () => {
+    const d = applyLineAction(base, { text: 'Service : Brigade fictive', sectionId: null }, 'label');
+    expect(d.header.map((f) => f.label)).toEqual(['Référence', 'Service']);
+    expect(reread(d).documentFields.map((f) => f.labels[0])).toEqual(['Référence', 'Service']);
+  });
+
+  it('turns on a field listed unused instead of adding it twice', () => {
+    const d = applyLineAction(base, { text: 'Profession', sectionId: 'personnes' }, 'label');
+    expect(d.sections[0].fields).toEqual([{ label: 'Profession', property: 'Profession', type: 'text' }]);
+  });
+
+  it('makes a section of blocks from the label that opens them', () => {
+    const d = applyLineAction(base, { text: 'Nom', sectionId: 'personnes' }, 'opensBlock');
+    expect(d.sections[0]).toMatchObject({ kind: 'block', startsWith: 'Nom', tag: 'Personnes', nameTemplate: '{Nom}' });
+    expect(reread(d).sections[0].block?.startsWith).toEqual(['Nom']);
+    expect(lineActions({ text: 'Nom', sectionId: null }, base)).not.toContain('opensBlock');
+  });
+
+  it('adds a section after the one the line lies in, once', () => {
+    const d = applyLineAction(base, { text: 'Objets :', sectionId: 'personnes' }, 'title');
+    expect(d.sections.map((s) => s.title)).toEqual(['Personnes', 'Objets', 'Récit']);
+    expect(applyLineAction(d, { text: 'OBJETS', sectionId: null }, 'title')).toBe(d);
+  });
+
+  it('keeps the beginnings to ignore in the model, once', () => {
+    const d = applyLineAction(applyLineAction(base, { text: 'Édité le 06/02/2026', sectionId: null }, 'ignore'), { text: 'édité le 07/02/2026', sectionId: null }, 'ignore');
+    expect(d.ignore).toEqual(['Édité le']);
+    expect(reread(d).ignore).toEqual(['Édité le']);
+    expect(draftFromModel(reread(d)).ignore).toEqual(['Édité le']);
   });
 });

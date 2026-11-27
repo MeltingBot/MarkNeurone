@@ -479,12 +479,27 @@ function readByLines(pages: FormPageInput[], model: FormModel): FormReading {
  * highlighting, are not counted. For forms read line by line or in
  * columns; positional forms and PDF form fields give none.
  */
-export function unreadLines(pages: FormPageInput[], model: FormModel): ValueAnchor[] {
+export function unreadLines(pages: FormPageInput[], model: FormModel): UnreadLine[] {
   if (model.layout === 'columns') return unreadColumns(pages, model);
   if (model.layout) return [];
-  const { lines, data, taken } = traceByLines(pages, model);
-  const signature = new Set(model.signature.map(foldLabel));
-  return lines.filter((l) => !taken.has(l) && l.text.trim() && !signature.has(foldLabel(l.text))).flatMap((l) => lineRanges(l, data[l.page - 1]).map((r) => ({ page: l.page, start: r[0], end: r[1] })));
+  const { lines, data, taken, sectionOfLine } = traceByLines(pages, model);
+  return lines
+    .filter((l) => !taken.has(l) && l.text.trim() && reported(l.text, model))
+    .flatMap((l) => lineRanges(l, data[l.page - 1]).map((r) => ({ page: l.page, start: r[0], end: r[1], text: l.text, sectionId: sectionOfLine.get(l) ?? null })));
+}
+
+/** A passage of the document the model does not read. */
+export interface UnreadLine extends ValueAnchor {
+  /** The whole line (or phrase) it belongs to. */
+  text: string;
+  /** Section it lies in; null outside the sections of the model. */
+  sectionId: string | null;
+}
+
+/** Whether a text the model does not read is reported: not a signature text, nor a beginning the model ignores. */
+export function reported(text: string, model: FormModel): boolean {
+  const t = foldLabel(text);
+  return !model.signature.some((s) => foldLabel(s) === t) && !(model.ignore ?? []).some((s) => t.startsWith(foldLabel(s)));
 }
 
 /** Offsets of a line in the page text: one range per run of its pieces that follow one another. */
@@ -508,10 +523,11 @@ function lineRanges(line: Line, data: PageData): [number, number][] {
   return runs;
 }
 
-function traceByLines(pages: FormPageInput[], model: FormModel): { reading: FormReading; lines: Line[]; data: PageData[]; taken: Set<Line> } {
+function traceByLines(pages: FormPageInput[], model: FormModel): { reading: FormReading; lines: Line[]; data: PageData[]; taken: Set<Line>; sectionOfLine: Map<Line, string> } {
   const { data, lines } = buildPages(pages);
   /** Lines read as a title, a label or a value, or left to free text. */
   const taken = new Set<Line>();
+  const sectionOfLine = new Map<Line, string>();
   const empty = new Set(model.empty.map(foldLabel));
   const isEmpty = (text: string) => !text.trim() || empty.has(foldLabel(text)) || MASKED.test(text);
 
@@ -653,6 +669,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       afterLabel = false;
       continue;
     }
+    if (section) sectionOfLine.set(line, section.id);
     const def = section?.block;
     // A section of free text is left to the usual highlighting.
     if (section && !def) taken.add(line);
@@ -752,7 +769,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
     if (pending) pending.spans.push(whole(line));
   }
   closeBlock();
-  return { reading, lines, data, taken };
+  return { reading, lines, data, taken, sectionOfLine };
 }
 
 /** Value of a block for a label of the model, or else the property of a field (element name templates). */
