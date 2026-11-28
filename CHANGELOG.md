@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## 1.10.1 (2026-11-28)
 
 - Formulaires : un pied de page répété sur chaque page n'est plus lu ni signalé lorsqu'il se termine par le numéro de la page (« ... page 1/2 »). Seuls les vrais numéros de page sont ignorés : une ligne qui change par un autre nombre (un total) reste lue.
 - Formulaires : les deux-points écrits entre un libellé et sa valeur côte à côte n'entrent ni dans le libellé ni dans la valeur.
