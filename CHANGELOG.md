@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0 (2026-11-28)
+
+- Modèles de formulaire : un modèle se fait à partir des surlignages d'un document. Vous lisez et surlignez un exemplaire comme d'habitude (le nom d'une personne comme élément, son adresse comme propriété), puis « Faire un modèle de mes surlignages » en déduit le modèle. Il reprend le tag de l'élément, le nom et le type de chaque propriété, et l'élément auquel chaque propriété est rattachée, même écrite ailleurs dans le document. Les éléments bâtis comme celui que vous avez surligné sont trouvés aussitôt. Un surlignage qui ne répond à aucun libellé n'entre pas dans le modèle, et leur nombre est indiqué. Les informations que vous n'avez pas surlignées sont proposées décochées sur les documents suivants (`"checked": false` dans le fichier de modèle).
+- Éditeur de modèle : le document encadre chaque rubrique et chaque élément trouvé, numéroté (« Associé 1 », « Associé 2 »). Le panneau montre ce que le modèle créera : les éléments trouvés sous leur nom, une ligne par information avec sa valeur dans le document, le nom de l'élément composé d'informations choisies dans une liste. Les réglages de lecture sont regroupés à part.
+- Éditeur de modèle : un clic sur un texte du document propose ce qui s'y applique, en mots simples : reprendre une valeur comme propriété ou dans le nom de l'élément, dire qu'un nouvel élément commence ici ou qu'un titre n'en est pas un, déclarer une valeur vide. Les textes que le modèle ne lit pas sont signalés en jaune.
+- Éditeur de modèle : une liste « À vérifier » signale ce qui ne tient pas dans le document ouvert (titre absent, rubrique sans élément, élément sans nom, éléments de même nom, information manquante dans un seul élément). Un clic mène à l'endroit concerné.
+- Éditeur de modèle : les textes repris du document (titres, libellés, valeurs vides) sont listés avant l'enregistrement ou l'export, pour retirer ce qui serait une donnée de la pièce, comme un nom.
+- Fiches en colonnes : une rubrique peut donner un élément par occurrence d'un libellé (les associés d'une société) au lieu d'un seul. Une valeur écrite sur plusieurs lignes, comme une adresse, est lue en entier. Un libellé et sa valeur écrits l'un à la suite de l'autre, sans deux-points, sont séparés là où la police change. Les informations d'une même rangée suivent l'ordre de lecture, de gauche à droite. Ces fiches sont reconnues à l'ouverture de l'éditeur.
+- Modèles de formulaire : une rubrique peut commencer avec le document, sans titre (`"start": true`), pour un document sans titres ou dont les éléments précèdent le premier titre.
+
 ## 1.9.0 (2026-11-27)
 
 - Formulaires : lecture des fiches en colonnes (`"layout": "columns"`), comme les fiches imprimées depuis une page web. Chaque valeur est rattachée au libellé placé à sa gauche, même écrit sur deux lignes, et plusieurs paires peuvent partager une rangée. Dans un tableau, une valeur est rattachée à l'en-tête de sa colonne. Ces fiches se lisent d'après les libellés du modèle, quelle que soit la police.
