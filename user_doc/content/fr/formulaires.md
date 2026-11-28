@@ -72,16 +72,84 @@ Les mêmes modèles se gèrent aussi dans l'onglet « Formulaires » des [régla
 
 ## Créer ou modifier un modèle
 
-« Créer depuis ce document » analyse les polices du document et propose un premier modèle :
+« Créer depuis ce document » lit le document ouvert et propose un premier modèle. Le crayon ouvre de la même façon un modèle existant. L'éditeur occupe le panneau de droite, et le modèle se construit sur le document : celui-ci montre ce que le modèle lit, et un clic sur un texte permet de dire ce qu'il est.
+
+Le premier modèle s'appuie sur la mise en page :
 
 - les titres, écrits plus grand, délimitent les rubriques ;
 - les libellés, écrits dans une police à part, sont suivis de leur valeur ;
-- un libellé qui revient dans une rubrique ouvre des blocs ;
+- un libellé qui revient dans une rubrique commence à chaque fois un nouvel élément ;
 - une rubrique de lignes à puce ou de paires « Clé : valeur » devient une liste ;
 - une période devient un événement, et sa date de début est ajoutée au nom des éléments ;
-- une valeur qui revient sous plusieurs libellés (« Non renseigné ») est ignorée.
+- une valeur qui revient sous plusieurs libellés (« Non renseigné ») est tenue pour vide.
 
-Le nom du modèle reprend le titre du formulaire. Le crayon ouvre de la même façon un modèle existant.
+Le nom du modèle reprend le titre du formulaire.
+
+### Ce que montre le document
+
+- **Un cadre en pointillé** entoure chaque rubrique. Il devient plein pour la rubrique ouverte dans le panneau.
+- **Un cadre plein** entoure chaque élément trouvé, avec son tag et son rang : « Personne 1 », « Personne 2 ». Une rubrique qui décrit quatre personnes montre quatre cadres. Un cadre qui englobe deux personnes, ou qui coupe une personne en deux, signale que le début d'un élément est mal placé.
+- **Les valeurs lues** sont soulignées.
+- **Les textes non lus** sont signalés en jaune : ni titre, ni libellé, ni valeur. Le texte des rubriques qui ne donnent rien, de la note du document et des listes n'est pas signalé.
+
+Les cadres et les textes signalés existent pour les formulaires à libellés et les fiches en colonnes. Les formulaires à cases et les PDF à champs montrent seulement leurs valeurs.
+
+### Corriger en cliquant sur le document
+
+Un clic sur un texte du document ouvre sa rubrique dans le panneau et propose ce qui s'applique à ce texte :
+
+| Texte cliqué | Choix proposés |
+| --- | --- |
+| Texte non lu | **Information à reprendre** : son libellé rejoint les informations de la rubrique. **Un nouvel élément commence ici** : la rubrique donne un élément à chaque fois que ce libellé revient. **Titre de rubrique** : une rubrique est ajoutée. **Sert à reconnaître ce formulaire** (première page). **Ne pas signaler** : le début de la ligne, jusqu'au premier chiffre, n'est plus signalé |
+| Titre | **Ce n'est pas un titre** : la rubrique est retirée, par exemple lorsqu'un nom écrit en grand a été pris pour un titre |
+| Libellé | **Un nouvel élément commence ici**, ou **Ne commence pas un élément**. **Nom de l'élément** et **Ajouter au nom de l'élément**. **Ne pas reprendre** |
+| Valeur | **Nom de l'élément** et **Ajouter au nom de l'élément** : l'information correspondante nomme les éléments de la rubrique. **Valeur vide** : ce texte ne sera plus lu comme une valeur (« Non renseigné »). **Titre de rubrique**, lorsqu'un titre a été lu à la suite de la valeur précédente. **Ne pas reprendre** |
+
+Pour nommer une personne par son prénom et son nom, cliquez sur son prénom puis « Nom de l'élément », sur son nom puis « Ajouter au nom de l'élément ». Le modèle retient les informations « Prénom » et « Nom », pas le texte cliqué : chaque personne des documents suivants sera nommée de la même façon.
+
+### Le panneau
+
+Le panneau présente les rubriques du modèle, une seule ouverte à la fois. Chaque rubrique indique ce qu'elle donne et, pour des éléments, combien le document en contient.
+
+Pour la rubrique ouverte :
+
+- **Cette rubrique donne** : des éléments (un par fait, par personne, par objet), des informations du document (propriétés de l'élément qui porte le document), une liste d'éléments (un par ligne à puce, avec ses paires « Clé : valeur » en propriétés), rien (les suggestions habituelles s'y appliquent), ou la note du document (le texte de la rubrique est proposé pour la note de l'élément qui porte le document) ;
+- **Un élément commence à** : le libellé qui commence chaque élément. Dans une fiche en colonnes, « Un seul élément » réunit toute la rubrique en un élément ;
+- **Tags** et **Nom de l'élément**. Le nom est fait d'informations de la rubrique, chacune retirée par sa croix ou ajoutée depuis la liste. Une période ajoutée au nom n'y met que sa première date ;
+- **Éléments trouvés** : le nom de chaque élément lu dans le document. Un clic mène à l'élément. Un élément sans nom est signalé ;
+- **Informations** : pour chacune, la valeur lue dans le document, le nom de la propriété et son type (texte, date, nombre, oui / non, événement, lu sans être proposé pour servir au nom ou à un champ composé, non repris). Au survol, ses valeurs sont encadrées dans le document ;
+- **Liens** : les autres rubriques vers lesquelles un lien sera proposé, avec son nom (par exemple « victime de »). Le nom peut reprendre une valeur entre accolades : `{Qualité} de` propose « Président de » pour le président et « Gérant de » pour le gérant.
+
+Une information de type « Oui / non » crée une propriété booléenne : « oui », « x », « coché » ou « vrai » donnent oui, « non » ou « faux » donnent non, toute autre valeur reste du texte. Dans un formulaire à cases ou un PDF à champs, chaque case est aussi proposée comme information « Oui / non », non reprise au départ : activée, elle vaut oui si la case est cochée et non sinon, alors que « Cases cochées » ne retient que les cases cochées.
+
+Une case vide ne veut pas toujours dire non : la question a pu être sautée, ou ne pas concerner le demandeur. Un « Non » venu d'une case vide est donc proposé décoché dans la fiche de l'élément, et n'entre dans le graphe que si vous le cochez. Une rubrique dont les seules valeurs sont de tels « Non » ne donne pas d'élément. N'activez « Oui / non » que pour les cases où le vide signifie vraiment non.
+
+« Ajouter un champ composé » crée une information faite d'autres informations, par exemple une adresse `{N° de la voie} {Type de voie} {Libellé de voie}` ou une date `{Jour}/{Mois}/{Année}`.
+
+### À vérifier
+
+Le bas du panneau liste ce qui ne tient pas dans le document ouvert. Un clic mène à l'endroit concerné :
+
+- une rubrique dont le titre est absent du document ;
+- une rubrique qui devrait donner des éléments et n'en trouve aucun ;
+- un élément sans nom ;
+- plusieurs éléments d'une rubrique portant le même nom : ajoutez au nom une information qui les distingue ;
+- un élément auquel manque une information imprimée dans tous les autres éléments de la rubrique : le début de l'élément est peut-être mal placé. Une information imprimée mais laissée vide n'est pas signalée ;
+- le nombre de textes non lus. Un clic mène au texte suivant.
+
+Ces points n'empêchent pas d'enregistrer : un document peut contenir une rubrique vide ou deux faits de même nom.
+
+### Lecture
+
+La section « Lecture », en bas de la liste, réunit ce qui règle la lecture du document plutôt que son contenu : la lecture ligne par ligne ou en colonnes (libellé à gauche de sa valeur), les textes de la première page qui reconnaissent le formulaire, les valeurs vides, les textes à ne pas signaler et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé). Le premier modèle les règle, et les clics sur le document les complètent. Un modèle ne peut être enregistré que s'il a un nom et au moins un texte qui reconnaît le formulaire.
+
+### Textes repris du document
+
+Les clics recopient dans le modèle le texte cliqué. Un modèle est fait pour être exporté et partagé : un clic sur une valeur, comme un nom ou une adresse, pris pour un titre ou une valeur vide, y ferait entrer une donnée de la pièce. Le premier modèle recopie aussi des lignes du document : textes de la première page, valeurs vides, titres et libellés. Avant « Enregistrer » ou « Exporter », l'éditeur liste donc les textes repris du document qui figurent encore dans le modèle. Pour un modèle déjà enregistré, seuls les ajouts depuis le document ouvert sont listés. Retirez ceux qui ne sont pas des libellés, puis cliquez à nouveau sur le bouton pour poursuivre.
+
+« Enregistrer » ajoute le modèle aux réglages, ou remplace celui qui était modifié, et ouvre le formulaire. « Exporter » produit le fichier JSON. Fermer l'éditeur sans enregistrer abandonne les modifications.
+
+Le modèle des réglages et un fichier exporté sont deux copies distinctes. Importer à nouveau un ancien fichier remplace le modèle des réglages et efface les modifications faites depuis dans l'éditeur.
 
 ### Formulaires à cases
 
@@ -113,55 +181,17 @@ Le passage associé à une valeur est son libellé imprimé, puisque la valeur e
 
 ### Fiches en colonnes
 
-Certaines fiches sont imprimées depuis une page web : chaque libellé est à gauche de sa valeur, parfois sur deux lignes, et deux ou trois paires se partagent une même rangée. Pour ces fiches, indiquez `"layout": "columns"` dans le fichier de modèle :
+Certaines fiches sont mises en page en colonnes : chaque libellé est à gauche de sa valeur, parfois sur deux lignes, et deux ou trois paires se partagent une même rangée. C'est le cas des fiches imprimées depuis une page web et de nombreux extraits de registre. Lorsque les libellés sont écrits dans une police à part et que des rangées portent deux paires, « Créer depuis ce document » choisit de lui-même cette lecture. Sinon, choisissez « En colonnes » dans la section « Lecture » de l'éditeur, ou indiquez `"layout": "columns"` dans le fichier de modèle :
 
-- chaque titre de rubrique ouvre une rubrique, qui donne un seul élément ;
-- un libellé du modèle peut tenir sur deux lignes alignées à gauche (« Date de la dernière » puis « révision : ») : écrivez-le en entier dans le modèle ;
+- chaque titre de rubrique ouvre une rubrique ;
+- une rubrique donne un seul élément, ou un élément à chaque fois que revient le libellé choisi dans « Un élément commence à » (les associés d'une société, chacun commençant par « Nom ») ;
+- un libellé peut tenir sur deux lignes alignées à gauche (« Date de la dernière » puis « révision : ») : un clic sur l'une des deux lignes propose le libellé entier ;
 - une valeur est rattachée au libellé le plus proche à sa gauche, sur sa rangée ;
+- une valeur écrite sur plusieurs lignes, comme une adresse, est lue en entier : les lignes placées juste sous elle, au même alignement et sans libellé sur leur rangée, la continuent ;
 - dans un tableau, une valeur est rattachée à l'en-tête de sa colonne. Si le tableau a plusieurs rangées, les valeurs d'une même colonne sont réunies : relisez-les avant de valider ;
 - une mention écrite sous un libellé, dans la colonne des libellés, n'est pas ajoutée à sa valeur.
 
-Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé absent du modèle n'est pas proposé.
-
-L'éditeur occupe le panneau de droite, et le document montre au fur et à mesure les valeurs que le modèle lit. Chaque rubrique en blocs indique le nombre de blocs trouvés. Au survol d'un champ dans l'éditeur, ses valeurs sont encadrées dans le document.
-
-Pour un formulaire lu ligne par ligne ou une fiche en colonnes, le document signale aussi en jaune le texte que le modèle ne lit pas : ni titre, ni libellé, ni valeur. Le texte des rubriques de type « Texte », « Note du document » ou « Liste » n'est pas signalé. Le nombre de passages signalés figure en bas de l'éditeur, et un clic sur ce nombre mène au passage suivant. Le document est lu dès l'ouverture de l'éditeur, même avant que le modèle ait un texte de la première page : seul l'enregistrement l'exige.
-
-Lorsque le premier modèle tiré du document ne convient pas, le plus simple est souvent de passer ses champs en « Ignoré » et de le construire à partir des passages signalés.
-
-Un clic sur un passage signalé propose de le prendre comme :
-
-- **Libellé de champ** : un champ est ajouté à sa rubrique, ou aux informations générales avant le premier titre ;
-- **Libellé qui ouvre un bloc** : sa rubrique devient une rubrique en blocs, ouverte par ce libellé (formulaires lus ligne par ligne) ;
-- **Titre de rubrique** : une rubrique est ajoutée, de type « Document » ;
-- **Texte de la première page** : la ligne rejoint les textes qui permettent de reconnaître le modèle (première page seulement) ;
-- **Ne plus signaler** : le début de la ligne, jusqu'au premier chiffre, rejoint les textes à ne pas signaler. Un pied de page daté reste ainsi ignoré sur les documents suivants.
-
-L'éditeur ouvre ensuite la rubrique concernée.
-
-Ces actions recopient dans le modèle le texte de la ligne cliquée. Un modèle est fait pour être exporté et partagé : un clic sur une ligne de valeur, comme un nom ou une adresse, y ferait entrer une donnée de la pièce. Le modèle créé depuis un document en recopie aussi des lignes : textes de la première page, valeurs ignorées, titres et libellés devinés. Avant « Enregistrer » ou « Exporter », l'éditeur liste donc les textes repris du document, par un clic ou par ce premier modèle, qui figurent encore dans le modèle. Pour un modèle déjà enregistré, seuls les ajouts depuis le document ouvert sont listés. Retirez ceux qui ne sont pas des libellés, puis cliquez à nouveau sur le bouton pour poursuivre.
-
-En haut de l'éditeur se règlent le nom du modèle, la lecture (ligne par ligne, ou en colonnes pour une fiche dont chaque libellé est à gauche de sa valeur), les textes de la première page qui permettent de le reconnaître, les valeurs ignorées, les textes à ne pas signaler et le nom du lien de chaque élément vers le document (laissé vide, aucun lien n'est proposé).
-
-Pour chaque rubrique, choisissez son type :
-
-- **Document** : ses champs deviennent des propriétés de l'élément qui porte le document ;
-- **Blocs** : un élément par bloc. Choisissez le libellé qui ouvre un bloc (sauf pour un formulaire à cases), le tag, le nom de l'élément (par exemple `{Qualification} {Période|date}`, les champs disponibles sont rappelés dessous) et, pour chaque champ, le nom de la propriété et son type : texte, date, nombre, oui / non, événement, lu sans être proposé (pour servir au nom ou à un champ composé) ou ignoré ;
-- **Liste** : un élément par objet de la liste, avec ses paires « Clé : valeur » en propriétés ;
-- **Texte** : rien n'est proposé, les suggestions habituelles s'appliquent ;
-- **Note du document** : le texte de la rubrique est proposé pour la note de l'élément qui porte le document.
-
-Un champ de type « Oui / non » crée une propriété booléenne : « oui », « x », « coché » ou « vrai » donnent oui, « non » ou « faux » donnent non, toute autre valeur reste du texte. Dans un formulaire à cases ou un PDF à champs, chaque case est aussi proposée comme champ « Oui / non », désactivé au départ : activé, il vaut oui si la case est cochée et non sinon, alors que « Cases cochées » ne retient que les cases cochées.
-
-Une case vide ne veut pas toujours dire non : la question a pu être sautée, ou ne pas concerner le demandeur. Un « Non » venu d'une case vide est donc proposé décoché dans la fiche du bloc, et n'entre dans le graphe que si vous le cochez. Une rubrique dont les seules valeurs sont de tels « Non » ne donne pas de bloc. N'activez « Oui / non » que pour les cases où le vide signifie vraiment non.
-
-« Ajouter un champ composé » crée un champ fait d'autres champs, par exemple une adresse `{N° de la voie} {Type de voie} {Libellé de voie}` ou une date `{Jour}/{Mois}/{Année}`.
-
-Pour une rubrique en blocs ou en liste, cochez les autres rubriques vers lesquelles un lien sera proposé, et donnez son nom (par exemple « victime de »). Le nom peut reprendre une valeur du bloc entre accolades : `{Qualité} de` propose « Président de » pour le président et « Gérant de » pour le gérant.
-
-« Enregistrer » ajoute le modèle aux réglages, ou remplace celui qui était modifié, et ouvre le formulaire. « Exporter » produit le fichier JSON. Fermer l'éditeur sans enregistrer abandonne les modifications.
-
-Le modèle des réglages et un fichier exporté sont deux copies distinctes. Importer à nouveau un ancien fichier remplace le modèle des réglages et efface les modifications faites depuis dans l'éditeur.
+Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé absent du modèle n'est pas proposé. Le premier modèle peut réunir en un seul libellé deux libellés placés l'un sous l'autre lorsque seul le second se termine par deux-points : corrigez alors le libellé dans le fichier de modèle.
 
 ## Format du fichier de modèle
 
@@ -229,7 +259,7 @@ Exemple :
 | `ignore` | Facultatif. Débuts de ligne que l'éditeur ne signale pas comme non lus (pied de page, date d'édition). Sans effet sur la lecture du document |
 | `document.fields` | Informations générales, ajoutées comme propriétés de l'élément qui porte le document. Elles sont lues partout hors des blocs à libellés, y compris dans une rubrique de texte ou entre les objets d'un bloc libre |
 | `sections[].title` | Titre de la rubrique, tel qu'il figure dans le document. Une liste est acceptée pour plusieurs formulations |
-| `block.startsWith` | Libellé qui ouvre un nouveau bloc. `*` ouvre un bloc à chaque ligne commençant par un astérisque ou un tiret |
+| `block.startsWith` | Libellé qui ouvre un nouveau bloc. `*` ouvre un bloc à chaque ligne commençant par un astérisque ou un tiret. Facultatif dans une fiche en colonnes : sans lui, la rubrique donne un seul bloc |
 | `block.element` | Tag et nom proposés pour l'élément du bloc. `{Libellé}` reprend la valeur d'un champ, désigné par son libellé ou par le nom de sa propriété. `{Libellé\|date}` ne garde que la première date de la valeur, `{Libellé\|line}` sa première ligne lorsqu'elle est écrite sur plusieurs (un nom suivi de la date et du lieu de naissance) |
 | `fields[].label` | Libellé du champ, ou liste de formulations |
 | `fields[].property` | Nom de la propriété créée. `type` vaut `text` (par défaut), `date`, `number` ou `boolean` |
@@ -238,7 +268,7 @@ Exemple :
 | `block.links` | Liens proposés vers les éléments créés depuis la rubrique indiquée par `to`. Le nom du lien peut reprendre une valeur du bloc : `"{Qualité} de"` donne « Président de » |
 | `text` | Rubrique de texte libre : rien n'y est proposé, les suggestions habituelles s'y appliquent. Avec `"note": true`, tout son texte est proposé pour la note de l'élément qui porte le document. Avec `property`, comme propriété du document sous ce nom |
 | `documentLink` | Nom du lien proposé de chaque élément créé vers l'élément qui porte le document |
-| `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF. `"columns"` pour une fiche en colonnes : chaque libellé à gauche de sa valeur, sur une ou deux lignes, ou en tête de colonne au-dessus |
+| `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF. `"columns"` pour une fiche en colonnes : chaque libellé à gauche de sa valeur, sur une ou deux lignes, ou en tête de colonne au-dessus ; un bloc par rubrique, ou un bloc par occurrence de `block.startsWith` |
 | `fields[].addTo` | Sur un champ du document : sa valeur va à l'élément d'une rubrique en blocs, désignée par son `id`, et non à l'élément qui porte le document. Pour une fiche qui décrit une personne ou un véhicule dont les informations sont réparties entre plusieurs rubriques. La valeur rejoint le dernier bloc de cette rubrique placé avant elle dans le document, sinon le premier. Une rubrique de texte avec `property` accepte aussi `addTo` |
 | `fields[].offer` | `false` : le champ est lu, pour le nom ou un champ composé, mais pas proposé |
 | `fields[].value` | Champ composé d'autres champs, nommé par `property` : `"{Jour}/{Mois}/{Année}"` |
