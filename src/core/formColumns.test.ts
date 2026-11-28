@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { formMarks, readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { draftFromModel, draftToRaw } from './formDraft.ts';
+import { draftFromModel, draftFromPages, draftToRaw, readableModel } from './formDraft.ts';
 import { pdfPageText } from './pageText.ts';
 import { blockDraft } from './formSession.ts';
 
@@ -276,5 +276,30 @@ describe('marks of a form in columns', () => {
     const bare = normalizeFormModel({ name: 'Registre', layout: 'columns', signature: ['Registre de démonstration'], sections: [{ id: 'associes', title: 'Associés', block: { element: { tag: null, label: null }, fields: [{ label: 'Nom', property: 'Nom' }] } }] }).model!;
     const unread = formMarks(pages, bare, new Set()).filter((m) => m.role === 'unread');
     expect(unread.filter((m) => m.text === 'Valeur de chaque' || m.text === 'part :').map((m) => m.label)).toEqual(['Valeur de chaque part', 'Valeur de chaque part', 'Valeur de chaque part', 'Valeur de chaque part']);
+  });
+});
+
+describe('first model of a form in columns', () => {
+  // Labels in a font of their own, two of them on some rows: read in columns.
+  const three: Item[] = [...REGISTER.filter(([, , y]) => y > 560), ...partner(550, 'Claude MARTIN', 'VILLEFICTIVE', '100'), ...REGISTER.filter(([, , y]) => y <= 540).map(([str, x, y, font, size]): Item => [str, x, y - 80, font, size])];
+  const pages = [page(three)];
+  const d = draftFromPages(pages, '');
+
+  it('finds the sections, their labels on one or two lines and the label that opens an element', () => {
+    expect(d.layout).toBe('columns');
+    expect(d.sections.map((s) => `${s.title}:${s.kind}:${s.startsWith}`)).toEqual(['Registre de démonstration:document:', 'Associés:block:Nom', 'Déclaration:block:']);
+    expect(d.sections[0].fields.map((f) => f.label)).toEqual(['Siège']);
+    expect(d.sections[1].fields.map((f) => f.label)).toEqual(['Nom', 'Adresse', 'Nombre de parts', 'Valeur de chaque part']);
+    expect(d.sections[1].nameTemplate).toBe('{Nom}');
+  });
+
+  it('reads one element per partner', () => {
+    const r = readForm(pages, readableModel(d)!);
+    expect(r.blocks.filter((b) => b.sectionId === d.sections[1].id).map((b) => b.values[0].text)).toEqual(['Camille ARNOUX', 'Dominique EXEMPLE', 'Claude MARTIN']);
+  });
+
+  it('leaves a sheet with one pair on each row to the other readings', () => {
+    const single = three.filter(([, x]) => x < 300);
+    expect(draftFromPages([page(single)], '').layout).toBeUndefined();
   });
 });

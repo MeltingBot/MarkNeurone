@@ -50,7 +50,8 @@ import { loadViewPrefs, saveViewPrefs } from '../services/viewPrefs.ts';
 import { getProfile, getSettings, getSettingsVersion, subscribeSettings } from '../services/settingsStore.ts';
 import { isMapPickerOpen } from '../services/mapPicker.ts';
 import { ReaderContextMenu, type MenuItem } from './ReaderContextMenu.tsx';
-import { matchesSignature, readForm, unreadLines, valuesOfField, type UnreadLine, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
+import { formMarks as marksOfForm, matchesSignature, readForm, valuesOfField, type FormMark, type FormPageInput, type FormTextItem, type ValueAnchor } from '../core/formReader.ts';
+import { formChecks, type FormCheck } from '../core/formChecks.ts';
 import { blockDraft, documentRows, formHighlights, type FormHighlight } from '../core/formSession.ts';
 import { DOCUMENT_KEY, FormPanel } from './FormPanel.tsx';
 import { FormModelEditor } from './FormModelEditor.tsx';
@@ -58,7 +59,7 @@ import { FormModelsPanel } from './FormModelsPanel.tsx';
 import { widgetsOf } from '../core/formPositional.ts';
 import { downloadModel, readModelFile, removeModel, storeModel } from '../services/formModelFiles.ts';
 import type { ModelIssue } from '../core/formModel.ts';
-import { applyLineAction, readableModel, withDocumentTexts, draftFromModel, draftFromPages, draftToRaw, lineActions, withDetected, type FormDraft, type LineAction } from '../core/formDraft.ts';
+import { applyMarkAction, readableModel, withDocumentTexts, draftFromModel, draftFromPages, draftToRaw, markActions, withDetected, type FormDraft, type MarkAction } from '../core/formDraft.ts';
 import { normalizeFormModel, type FormModel } from '../core/formModel.ts';
 import { handOverView, isElement, readerDocument, readerWindow, takeView } from '../services/readerWindow.ts';
 
@@ -171,6 +172,20 @@ interface PageProps {
   /** Possible links (co-occurrence setting), marked in the left margin. */
   marks: PageMark[];
   onMark: (key: string) => void;
+  /** Model editor: the sections and the elements the model finds on this page. */
+  frames: PageFrame[];
+}
+
+/** A frame around the texts of a section, or of one element read in it. */
+interface PageFrame {
+  key: string;
+  level: 'section' | 'block';
+  sectionId: string;
+  /** Shown on the frame: the element and its rank ("Personne 2"). */
+  label?: string;
+  ranges: { start: number; end: number }[];
+  /** Its section is the one open in the editor. */
+  selected?: boolean;
 }
 
 interface PageMark {
@@ -229,7 +244,7 @@ interface PageSuggestion {
   focused?: true;
 }
 
-function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, root, highlights, arcs, searchHits, suggestions, zoneMode, onZone, ocr, marks, onMark }: PageProps) {
+function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, root, highlights, arcs, searchHits, suggestions, zoneMode, onZone, ocr, marks, onMark, frames }: PageProps) {
   const api = getHostAPI();
   const React = api.React as typeof ReactTypes;
   const h = React.createElement;
@@ -369,6 +384,28 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
     setSuggestionBoxes(suggestions.flatMap((s) => rangeBoxes(textDiv, s.start, s.end).map((rect, i) => ({ key: `${s.key}-${i}`, rect, color: s.color, unread: s.unread, focused: s.focused }))));
   }, [suggestions, textVersion, near, scale]);
 
+  const [frameBoxes, setFrameBoxes] = React.useState<{ frame: PageFrame; rect: Rect }[]>([]);
+  React.useEffect(() => {
+    const textDiv = textRef.current;
+    if (!textDiv || !near || !frames.length || !textDiv.childNodes.length) {
+      setFrameBoxes([]);
+      return;
+    }
+    const found = frames.flatMap((frame) => {
+      const boxes = frame.ranges.flatMap((r) => rangeBoxes(textDiv, r.start, r.end));
+      if (!boxes.length) return [];
+      const rect = { left: Math.min(...boxes.map((b) => b.left)), top: Math.min(...boxes.map((b) => b.top)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
+      return [{ frame, rect }];
+    });
+    // The elements of a section share its width: frames of one kind line up.
+    for (const box of found) {
+      if (box.frame.level !== 'block') continue;
+      const section = found.find((o) => o.frame.level === 'section' && o.frame.sectionId === box.frame.sectionId);
+      if (section) box.rect = { ...box.rect, left: section.rect.left, right: section.rect.right };
+    }
+    setFrameBoxes(found);
+  }, [frames, textVersion, near, scale]);
+
   const width = Math.floor(size.width * scale);
   const height = Math.floor(size.height * scale);
   return h(
@@ -399,6 +436,31 @@ function PdfPage({ doc, blocks, onHeight, onTextLayer, pageNumber, size, scale, 
           });
         });
       })),
+    frameBoxes.length
+      ? h('div', { style: { position: 'absolute', inset: 0, pointerEvents: 'none' } },
+          frameBoxes.map(({ frame, rect }) => {
+            const pad = frame.level === 'section' ? FRAME_PAD_SECTION : FRAME_PAD_BLOCK;
+            const color = frame.level === 'block' ? FORM_COLOR : 'var(--color-text-tertiary)';
+            return h('div', {
+              key: frame.key,
+              'data-form-frame': frame.level,
+              style: {
+                position: 'absolute',
+                left: rect.left - pad,
+                top: rect.top - pad,
+                width: rect.right - rect.left + pad * 2,
+                height: rect.bottom - rect.top + pad * 2,
+                border: `1px ${frame.level === 'section' && !frame.selected ? 'dashed' : 'solid'} color-mix(in srgb, ${color} ${frame.selected ? 90 : 45}%, transparent)`,
+                borderRadius: 2,
+              },
+            },
+              frame.label
+                ? h('span', {
+                    style: { position: 'absolute', top: -8, right: 8, padding: '0 4px', fontSize: 10, lineHeight: '14px', whiteSpace: 'nowrap', color: FORM_COLOR, background: 'var(--color-bg-primary)', border: `1px solid color-mix(in srgb, ${FORM_COLOR} 45%, transparent)`, borderRadius: 2 },
+                  }, frame.label)
+                : null);
+          }))
+      : null,
     suggestionBoxes.length
       ? h('div', { style: { position: 'absolute', inset: 0, pointerEvents: 'none' } },
           suggestionBoxes.map((box) =>
@@ -546,6 +608,10 @@ const NO_SUGGESTIONS: PageSuggestion[] = [];
 const NO_MARKS: PageMark[] = [];
 const SUGGESTION_COLOR = 'var(--color-text-tertiary)';
 const FORM_COLOR = 'var(--color-accent)';
+/** Space between a frame of the model editor and the texts it holds, in CSS pixels. */
+const FRAME_PAD_SECTION = 12;
+const FRAME_PAD_BLOCK = 5;
+const NO_FRAMES: PageFrame[] = [];
 const UNREAD_COLOR = 'var(--color-warning)';
 
 /**
@@ -1453,26 +1519,34 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
         selectHighlight(hit, e.ctrlKey || e.metaKey);
         return;
       }
-      const unread = modelDraft ? unreadAt(e.target, e.clientX, e.clientY) : null;
-      if (unread && modelDraft) {
-        const icons: Record<LineAction, ReactTypes.ElementType> = { label: api.icons.Tag, opensBlock: api.icons.Rows3, title: api.icons.Heading, signature: api.icons.Fingerprint, ignore: api.icons.EyeOff };
+      const mark = modelDraft ? modelMarkAt(e.target, e.clientX, e.clientY) : null;
+      if (mark && modelDraft) {
+        const icons: Record<MarkAction, ReactTypes.ElementType> = {
+          label: api.icons.Tag, opensBlock: api.icons.Rows3, title: api.icons.Heading, signature: api.icons.Fingerprint, ignore: api.icons.EyeOff,
+          notTitle: api.icons.X, opens: api.icons.Rows3, notOpens: api.icons.X, name: api.icons.Type ?? api.icons.Tag, addName: api.icons.Plus ?? api.icons.Tag, skip: api.icons.EyeOff, empty: api.icons.CircleSlash ?? api.icons.X,
+        };
+        // The text itself, without the rest of its line.
+        const own = effectiveTexts[mark.page - 1]?.text.slice(mark.start, mark.end) ?? mark.text;
+        const sectionOf = (d: FormDraft) => d.sections.find((s) => s.id === mark.sectionId && s.kind !== 'text' && s.kind !== 'note')?.id ?? '__header';
+        // The page answers the click: the editor shows the section of the text.
+        if (mark.role !== 'unread') setEditorFocus((f) => ({ sectionId: sectionOf(modelDraft), n: (f?.n ?? 0) + 1 }));
+        const actions = markActions(mark, modelDraft);
+        if (!actions.length) return;
         setMenu({
           x: e.clientX,
           y: e.clientY,
-          header: `« ${unread.text.length > 40 ? `${unread.text.slice(0, 40)}…` : unread.text} »`,
+          header: `« ${own.length > 40 ? `${own.slice(0, 40)}…` : own} »`,
           sections: [
-            lineActions(unread, modelDraft).map((action) => ({
+            actions.map((action) => ({
               id: action,
               label: t(`model_line_${action}`),
               icon: icons[action],
               action: () => {
-                const next = applyLineAction(modelDraft, unread, action);
+                const next = applyMarkAction(modelDraft, mark, action, own);
                 setModelDraft(next);
-                if (action === 'ignore' || next === modelDraft) return;
-                // The section the line went to, opened in the editor.
-                const into = action === 'title'
-                  ? next.sections.find((s) => !modelDraft.sections.some((o) => o.id === s.id))?.id
-                  : modelDraft.sections.find((s) => s.id === unread.sectionId && (s.kind === 'block' || s.kind === 'document'))?.id ?? '__header';
+                if (action === 'ignore' || action === 'notTitle' || action === 'empty' || next === modelDraft) return;
+                // The section the text went to, opened in the editor.
+                const into = action === 'title' ? next.sections.find((s) => !modelDraft.sections.some((o) => o.id === s.id))?.id : sectionOf(next);
                 if (into) setEditorFocus((f) => ({ sectionId: into, n: (f?.n ?? 0) + 1 }));
               },
             })),
@@ -2012,13 +2086,18 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     () => (formModel && formReading ? formHighlights(formReading.blocks.map((b) => blockDraft(b, formModel)), documentRows(formReading), modelDraft ? [] : annotations) : []),
     [formModel, formReading, annotations, modelDraft],
   );
-  /** While a model is edited: the text of the document it does not read. */
-  const unreadMarks = React.useMemo(() => {
+  /** While a model is edited: what it makes of each text of the document, those it does not read included. */
+  const modelMarks = React.useMemo<FormMark[]>(() => {
     if (!modelDraft || !formModel) return [];
     // Sections of text are left to the usual highlighting; a section of the document is meant to have fields.
     const textSections = new Set(modelDraft.sections.filter((s) => s.kind === 'text' || s.kind === 'note' || s.kind === 'list').map((s) => s.id));
-    return unreadLines(formPages, formModel, textSections);
+    return marksOfForm(formPages, formModel, textSections);
   }, [modelDraft, formModel, formPages]);
+  const unreadMarks = React.useMemo(() => modelMarks.filter((m) => m.role === 'unread'), [modelMarks]);
+  const modelChecks = React.useMemo<FormCheck[]>(
+    () => (modelDraft && formModel && formReading ? formChecks(formModel, formReading, modelMarks) : []),
+    [modelDraft, formModel, formReading, modelMarks],
+  );
   const [unreadIndex, setUnreadIndex] = React.useState(0);
   const [hoveredField, setHoveredField] = React.useState<{ sectionId: string | null; label: string } | null>(null);
   const [editorFocus, setEditorFocus] = React.useState<{ sectionId: string; n: number } | null>(null);
@@ -2026,6 +2105,37 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     () => (modelDraft && hoveredField && formReading ? valuesOfField(formReading, hoveredField.sectionId, hoveredField.label) : []),
     [modelDraft, hoveredField, formReading],
   );
+  /** Frames of the sections and of the elements the edited model finds, by page. */
+  const framesByPage = React.useMemo(() => {
+    const byPage = new Map<number, PageFrame[]>();
+    if (!modelDraft) return byPage;
+    const frames = new Map<string, PageFrame & { page: number; titleOnly: boolean }>();
+    const labelled = new Set<string>();
+    for (const m of modelMarks) {
+      const section = m.sectionId ? modelDraft.sections.find((s) => s.id === m.sectionId) : undefined;
+      // A text the model does not read belongs to no frame: it may be the title of a section to come.
+      if (!section || m.role === 'unread') continue;
+      const add = (key: string, level: PageFrame['level'], label?: string) => {
+        const frame = frames.get(key) ?? { key, page: m.page, level, sectionId: section.id, ranges: [], titleOnly: true, ...(label ? { label } : {}), ...(editorFocus?.sectionId === section.id ? { selected: true } : {}) };
+        frame.ranges.push({ start: m.start, end: m.end });
+        if (m.role !== 'title') frame.titleOnly = false;
+        frames.set(key, frame);
+      };
+      add(`s:${m.page}:${section.id}`, 'section');
+      if (m.block === undefined) continue;
+      // Named on the first page it is on.
+      const id = `${section.id}:${m.block}`;
+      const first = !labelled.has(id) || frames.has(`b:${m.page}:${id}`);
+      labelled.add(id);
+      add(`b:${m.page}:${id}`, 'block', first ? `${section.tag.trim() || section.title} ${m.block + 1}` : undefined);
+    }
+    for (const frame of frames.values()) {
+      // A section of text has nothing but its title to frame.
+      if (frame.titleOnly) continue;
+      byPage.set(frame.page, [...(byPage.get(frame.page) ?? []), frame]);
+    }
+    return byPage;
+  }, [modelDraft, modelMarks, editorFocus?.sectionId]);
   /** A new model from the document's fonts, or the open model with the labels it lacks. */
   const editModel = (model: FormModel | null) => {
     const detected = draftFromPages(formPages, model?.name ?? '');
@@ -2162,17 +2272,17 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     );
   };
 
-  /** Passage the edited model does not read, under a click. */
-  const unreadAt = (target: EventTarget | null, x: number, y: number): UnreadLine | null => {
+  /** Text of the document under a click, with what the edited model makes of it. */
+  const modelMarkAt = (target: EventTarget | null, x: number, y: number): FormMark | null => {
     const pageEl = isElement(target) ? (target.closest('.mn-page') as HTMLElement | null) : null;
     const layer = pageEl?.querySelector('.textLayer') as HTMLElement | null;
-    if (!pageEl || !layer || !unreadMarks.length) return null;
+    if (!pageEl || !layer || !modelMarks.length) return null;
     const page = Number(pageEl.dataset.pageNumber);
     const origin = layer.getBoundingClientRect();
     const px = x - origin.left;
     const py = y - origin.top;
     return (
-      unreadMarks.find(
+      modelMarks.find(
         (u) => u.page === page && rangeBoxes(layer, u.start, u.end).some((r) => px >= r.left - 1 && px <= r.right + 1 && py >= r.top - 1 && py <= r.bottom + 1),
       ) ?? null
     );
@@ -2692,6 +2802,7 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
               suggestions: suggestionsByPage.get(i + 1) ?? NO_SUGGESTIONS,
               marks: marksByPage.get(i + 1) ?? NO_MARKS,
               onMark: (key: string) => openPossibleLink(key, i + 1),
+              frames: framesByPage.get(i + 1) ?? NO_FRAMES,
               zoneMode: !!zoneMode,
               onZone,
               ocr: ocrPages[String(i + 1)] ?? null,
@@ -2734,11 +2845,14 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     sheetCollapsed ? null : modelDraft ? h(FormModelEditor, {
       draft: modelDraft,
       onChange: setModelDraft,
+      model: formModel,
       reading: formReading,
       issues: drafted?.dropped ?? [],
-      unread: unreadMarks.length,
+      checks: modelChecks,
       onHoverField: setHoveredField,
       focus: editorFocus,
+      onFocus: (sectionId: string | null) => setEditorFocus((f) => (sectionId === null ? null : { sectionId, n: (f?.n ?? 0) + 1 })),
+      onGoTo: (at: ValueAnchor) => scrollToHit(at),
       onNextUnread: () => {
         if (!unreadMarks.length) return;
         const i = unreadIndex % unreadMarks.length;

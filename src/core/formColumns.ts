@@ -15,11 +15,11 @@ import { pageWords, phrasesOf, wordRuns, wordsAnchor, type Phrase, type Word } f
 const BAND = 0.1;
 const PAGE_NUMBER = /^(page\s*)?\d+\s*((\/|sur)\s*\d+)?$/i;
 /** Two lines of one label at most this far apart, in font sizes. */
-const LABEL_LINES = 1.6;
+export const LABEL_LINES = 1.6;
 /** A value this far above the first line of its label or below its last, in font sizes. */
 const ROW = 0.8;
 /** Same left edge, in PDF units. */
-const ALIGNED = 3;
+export const ALIGNED = 3;
 
 interface Label {
   /** Null for a label that only opens a block. */
@@ -58,7 +58,7 @@ function atColon(p: Phrase): Phrase[] {
 }
 
 /** Phrases of the pages, without running headers, footers, page numbers and lone punctuation. */
-function pagePhrases(pages: FormPageInput[]) {
+export function pagePhrases(pages: FormPageInput[]) {
   const parts = pages.map((p, i) => pageWords(p, i + 1));
   const all = phrasesOf(parts.flatMap((p) => p.words)).flatMap(atColon).filter((p) => /[\p{L}\p{N}]/u.test(p.text));
   const inBand = (p: Phrase) => {

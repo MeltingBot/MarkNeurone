@@ -51,12 +51,14 @@ export function formChecks(model: FormModel, reading: FormReading, marks: FormMa
       if (list.length > 1) out.push({ kind: 'same_name', sectionId: s.id, name: drafts[list[0]].label, count: list.length, at: drafts[list[1]].nameAnchor });
     }
     if (s.block.free || blocks.length < 2) continue;
-    // Fields of the model only: a label the model does not know is offered apart.
-    const labelsOf = blocks.map((b) => new Set(b.values.filter((v) => v.field && !v.unknown).map((v) => foldLabel(v.field!.labels[0]))));
+    // A field whose label is printed in every other block and not in this one:
+    // the block may have been cut at the wrong place. A label printed with
+    // nothing filled under it is no such sign.
+    const printed = blocks.map((b) => new Set(marks.filter((m) => m.role === 'label' && m.sectionId === s.id && m.block === b.index && m.label).map((m) => foldLabel(m.label!))));
+    if (printed.every((set) => !set.size)) continue;
     for (const f of s.block.fields) {
       if (f.value || f.checks) continue;
-      const key = foldLabel(f.labels[0]);
-      const without = blocks.filter((_, i) => !labelsOf[i].has(key));
+      const without = blocks.filter((_, i) => !f.labels.some((l) => printed[i].has(foldLabel(l))));
       if (without.length === 1) out.push({ kind: 'missing_field', sectionId: s.id, block: without[0].index, label: f.labels[0], at: without[0].anchor });
     }
   }

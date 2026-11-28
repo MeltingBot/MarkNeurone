@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { applyLineAction, withDocumentTexts, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
+import { applyLineAction, applyMarkAction, markActions, withDocumentTexts, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
 
 // Fictional form: titles in font T (larger), labels in L, values in V.
 type Row = [string, 'T' | 'L' | 'V'];
@@ -165,7 +165,8 @@ describe('lines of the page qualified in the editor', () => {
     expect(d.sections[0]).toMatchObject({ kind: 'block', startsWith: 'Nom', tag: 'Personnes', nameTemplate: '{Nom}' });
     expect(reread(d).sections[0].block?.startsWith).toEqual(['Nom']);
     expect(lineActions({ text: 'Nom', sectionId: null }, base)).not.toContain('opensBlock');
-    expect(lineActions({ text: 'Nom', sectionId: 'personnes' }, { ...base, layout: 'columns' })).not.toContain('opensBlock');
+    expect(lineActions({ text: 'Nom', sectionId: 'personnes' }, { ...base, layout: 'columns' })).toContain('opensBlock');
+    expect(lineActions({ text: 'Nom', sectionId: 'personnes' }, { ...base, layout: 'positional' })).not.toContain('opensBlock');
   });
 
   it('adds a section after the one the line lies in, once', () => {
@@ -233,5 +234,67 @@ describe('lines of the page qualified in the editor', () => {
     expect(d.ignore).toEqual(['Édité le']);
     expect(reread(d).ignore).toEqual(['Édité le']);
     expect(draftFromModel(reread(d)).ignore).toEqual(['Édité le']);
+  });
+});
+
+describe('texts of the page the model already reads', () => {
+  const field = (label: string): FormDraft['header'][number] => ({ label, property: label, type: 'text' });
+  const draft: FormDraft = {
+    id: 'fiche',
+    name: 'Fiche',
+    signature: ['Fiche'],
+    empty: [],
+    documentLink: '',
+    header: [field('Référence')],
+    sections: [
+      { id: 'faits', title: 'Faits', kind: 'block', fields: [field('Qualification'), field('Commune')], startsWith: 'Qualification', tag: 'Fait', nameTemplate: '{Qualification}', links: [] },
+      { id: 'personnes', title: 'Personnes', kind: 'document', fields: [field('Nom')], startsWith: '', tag: '', nameTemplate: '', links: [{ to: 'faits', label: 'concernée par' }] },
+    ],
+    fromPage: [{ kind: 'title', text: 'Faits' }],
+  };
+  const mark = (role: 'title' | 'label' | 'value', sectionId: string | null, label?: string) => ({ page: 1, start: 0, end: 1, text: label ?? 'x', role, sectionId, ...(label ? { label } : {}) });
+
+  it('offers what fits the text', () => {
+    expect(markActions(mark('title', 'faits'), draft)).toEqual(['notTitle']);
+    expect(markActions(mark('label', 'faits', 'Qualification'), draft)).toEqual(['notOpens', 'skip']);
+    expect(markActions(mark('label', 'faits', 'Commune'), draft)).toEqual(['opens', 'name', 'addName', 'skip']);
+    expect(markActions(mark('value', 'faits', 'Commune'), draft)).toEqual(['name', 'addName', 'empty', 'title', 'skip']);
+    expect(markActions(mark('label', 'personnes', 'Nom'), draft)).toEqual(['opens', 'skip']);
+    expect(markActions(mark('value', null, 'Référence'), draft)).toEqual(['empty', 'title', 'skip']);
+    expect(markActions(mark('label', 'faits', 'Pays'), draft)).toEqual(['label', 'opensBlock']);
+  });
+
+  it('removes a section whose title is none, with what pointed to it', () => {
+    const d = applyMarkAction(draft, mark('title', 'faits'), 'notTitle');
+    expect(d.sections.map((s) => s.id)).toEqual(['personnes']);
+    expect(d.sections[0].links).toEqual([]);
+    expect(d.fromPage).toEqual([]);
+  });
+
+  it('starts a new element at a label, or no longer', () => {
+    const d = applyMarkAction(draft, mark('label', 'personnes', 'Nom'), 'opens');
+    expect(d.sections[1]).toMatchObject({ kind: 'block', startsWith: 'Nom', tag: 'Personnes', nameTemplate: '{Nom}' });
+    expect(applyMarkAction(draft, mark('label', 'faits', 'Qualification'), 'notOpens').sections[0]).toMatchObject({ kind: 'document', startsWith: '' });
+    expect(applyMarkAction({ ...draft, layout: 'columns' }, mark('label', 'faits', 'Qualification'), 'notOpens').sections[0]).toMatchObject({ kind: 'block', startsWith: '' });
+  });
+
+  it('names the element from the field of the clicked text, never from the text', () => {
+    const value = { ...mark('value', 'faits', 'Commune'), text: 'Villefictive' };
+    expect(applyMarkAction(draft, value, 'name').sections[0].nameTemplate).toBe('{Commune}');
+    expect(applyMarkAction(draft, value, 'addName').sections[0].nameTemplate).toBe('{Qualification} {Commune}');
+  });
+
+  it('takes a value as the title it is', () => {
+    const d = applyMarkAction(draft, { ...mark('value', 'faits', 'Commune'), text: 'Commune Suites données' }, 'title', 'Suites données');
+    expect(d.sections.map((s) => s.title)).toEqual(['Faits', 'Suites données', 'Personnes']);
+    expect(pageTexts(d).map((p) => p.text)).toContain('Suites données');
+  });
+
+  it('keeps a value read as empty for review, and turns a field off', () => {
+    const d = applyMarkAction(draft, mark('value', 'faits', 'Commune'), 'empty', ' Non  renseigné ');
+    expect(d.empty).toEqual(['Non renseigné']);
+    expect(pageTexts(d).map((p) => p.kind)).toContain('empty');
+    expect(applyMarkAction(draft, mark('label', 'faits', 'Commune'), 'skip').sections[0].fields[1].type).toBe('skip');
+    expect(applyMarkAction(draft, mark('value', null, 'Référence'), 'skip').header[0].type).toBe('skip');
   });
 });

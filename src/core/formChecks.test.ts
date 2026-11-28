@@ -76,6 +76,12 @@ describe('checks of a form model', () => {
     expect(checks[4]).toMatchObject({ kind: 'unread', count: 1 });
   });
 
+  it('does not report a field printed with nothing filled under it', () => {
+    const sheet = page([['Fiche de démonstration', 'T'], ['Faits', 'T'], ['Qualification', 'L'], ['Vol', 'V'], ['Commune', 'L'], ['Non renseigné', 'V'], ['Qualification', 'L'], ['Dégradation', 'V'], ['Commune', 'L'], ['Autreville', 'V']]);
+    const r = formChecks(MODEL, readForm([sheet], MODEL), formMarks([sheet], MODEL, new Set()));
+    expect(r.filter((c) => c.kind === 'missing_field')).toEqual([]);
+  });
+
   it('reports a section of blocks where none was read', () => {
     const empty = page([['Fiche de démonstration', 'T'], ['Faits', 'T'], ['Personnes', 'T'], ['Objets', 'T']]);
     const r = formChecks(MODEL, readForm([empty], MODEL), formMarks([empty], MODEL, new Set()));

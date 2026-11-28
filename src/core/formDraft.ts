@@ -7,8 +7,10 @@
 // in the model editor, tried on the document, and saved by the user.
 
 import { foldLabel, normalizeFormModel, type FormLayout, type FormModel } from './formModel.ts';
-import { formLines, keyValuePairs, type FormLine, type FormPageInput } from './formReader.ts';
+import { formLines, keyValuePairs, type FormLine, type FormMark, type FormPageInput } from './formReader.ts';
 import { findDateRange, findDates } from './dates.ts';
+import { ALIGNED, LABEL_LINES, pagePhrases, readColumns } from './formColumns.ts';
+import type { Phrase } from './formPositional.ts';
 import { bandsOf, choiceGroups, fieldName, fieldsLayout, isFilled, positionalLayout, positionalValues, widgetLabel, widgetOption, widgetSection } from './formPositional.ts';
 
 /** 'read': read for names and composed fields, not offered; 'checks': the options checked in the section. */
@@ -131,7 +133,7 @@ interface RawSection {
 
 /** A first model for the document, to adjust in the editor. */
 export function draftFromPages(pages: FormPageInput[], name: string): FormDraft {
-  return draftFields(pages, name) ?? draftPositional(pages, name) ?? draftByLines(pages, name);
+  return draftFields(pages, name) ?? draftPositional(pages, name) ?? draftColumns(pages, name) ?? draftByLines(pages, name);
 }
 
 function draftByLines(pages: FormPageInput[], name: string): FormDraft {
@@ -224,6 +226,140 @@ function draftByLines(pages: FormPageInput[], name: string): FormDraft {
     documentLink: '',
     header: fieldsOf(raws[0]).filter((f) => f.type !== 'event'),
     sections: kept,
+  };
+}
+
+/** Rows with two labels, each before its value, under which a form is read in columns. */
+const PAIRED_ROWS = 3;
+const MAX_LABEL = 60;
+
+/**
+ * A form in columns, or null: labels in a font of their own, each left of
+ * its value, two of them on some rows. Titles are the larger texts; a label
+ * may hold on two lines; the first label of a section, when it comes back,
+ * opens an element at each of its occurrences.
+ */
+function draftColumns(pages: FormPageInput[], name: string): FormDraft | null {
+  const { phrases } = pagePhrases(pages);
+  if (phrases.some((p) => !p.words[0].font)) return null;
+  const fontOf = (p: Phrase) => p.words[0].font;
+  const rows: Phrase[][] = [];
+  for (const p of phrases) {
+    const last = rows[rows.length - 1];
+    if (last && last[0].page === p.page && Math.abs(last[0].y - p.y) <= Math.max(last[0].size, p.size) * 0.35) last.push(p);
+    else rows.push([p]);
+  }
+  // Baselines of a row differ by a hair: left to right within each.
+  for (const row of rows) row.sort((x, y) => x.x0 - y.x0);
+  // A label's font: more often left of another font on a row than right of one.
+  const left = new Map<string, number>();
+  const right = new Map<string, number>();
+  for (const row of rows) {
+    row.forEach((p, i) => {
+      const next = row[i + 1];
+      if (!next || fontOf(next) === fontOf(p)) return;
+      left.set(fontOf(p), (left.get(fontOf(p)) ?? 0) + 1);
+      right.set(fontOf(next), (right.get(fontOf(next)) ?? 0) + 1);
+    });
+  }
+  const labelFonts = new Set([...left].filter(([f, n]) => n > (right.get(f) ?? 0)).map(([f]) => f));
+  const body = median(phrases.map((p) => p.size));
+  const large = (p: Phrase) => p.size >= body * 1.2;
+  const labelLike = (p: Phrase) => labelFonts.has(fontOf(p)) && hasLetter(p.text) && p.text.length <= MAX_LABEL && !large(p);
+  const paired = rows.filter((row) => row.filter((p, i) => labelLike(p) && row[i + 1] && !labelLike(row[i + 1])).length >= 2);
+  if (paired.length < PAIRED_ROWS) return null;
+
+  // A label on two lines: the second ends with the colon, and is not a label of its own elsewhere.
+  const colon = (p: Phrase) => /:\s*$/.test(p.text);
+  const under = (p: Phrase, q: Phrase) => q.page === p.page && Math.abs(q.x0 - p.x0) <= ALIGNED && p.y - q.y > 0 && p.y - q.y <= Math.max(p.size, q.size) * LABEL_LINES;
+  const candidates = phrases.filter(labelLike);
+  const headOf = (q: Phrase) => (colon(q) ? candidates.find((p) => !colon(p) && under(p, q)) : undefined);
+  const alone = new Set(candidates.filter((q) => colon(q) && !headOf(q)).map((q) => foldLabel(q.text)));
+  const tails = new Map<Phrase, Phrase>();
+  for (const q of candidates) {
+    const head = headOf(q);
+    if (head && !alone.has(foldLabel(q.text)) && !tails.has(head)) tails.set(head, q);
+  }
+  const second = new Set(tails.values());
+
+  interface Raw { title: string; labels: { text: string; closed: boolean }[] }
+  const raws: Raw[] = [{ title: '', labels: [] }];
+  const titles: { text: string; page: number }[] = [];
+  for (const row of rows) {
+    // The first of the large texts of a row is its title ("Director" before its number).
+    if (large(row[0]) && hasLetter(row[0].text)) {
+      titles.push({ text: row[0].text, page: row[0].page });
+      raws.push({ title: row[0].text, labels: [] });
+      continue;
+    }
+    for (const p of row) {
+      if (!labelLike(p) || second.has(p)) continue;
+      const tail = tails.get(p);
+      const text = (tail ? `${p.text} ${tail.text}` : p.text).replace(/\s*:\s*$/, '');
+      raws[raws.length - 1].labels.push({ text, closed: colon(tail ?? p) });
+    }
+  }
+  const withLabels = raws.filter((r) => r.title && r.labels.length);
+  if (!withLabels.length) return null;
+
+  const ids = new Set<string>();
+  const sections = withLabels.map((r) => {
+    let id = slug(r.title);
+    for (let n = 2; ids.has(id); n++) id = `${slug(r.title)}-${n}`;
+    ids.add(id);
+    const unique = r.labels.filter((l, i) => r.labels.findIndex((o) => foldLabel(o.text) === foldLabel(l.text)) === i);
+    const first = unique[0];
+    const repeated = r.labels.filter((l) => foldLabel(l.text) === foldLabel(first.text)).length > 1;
+    return { id, title: r.title, labels: unique, startsWith: repeated ? first.text : '' };
+  });
+  const header = raws[0].labels.filter((l, i, all) => all.findIndex((o) => foldLabel(o.text) === foldLabel(l.text)) === i);
+
+  // Read once with every label, to know what each one holds in this document.
+  const formTitle = titles.find((t) => !withLabels.some((r) => r.title === t.text))?.text;
+  const modelName = name || formTitle || 'Formulaire';
+  const probe = normalizeFormModel({
+    name: modelName,
+    signature: [modelName],
+    layout: 'columns',
+    document: { fields: header.map((l) => ({ label: l.text, property: l.text })) },
+    sections: sections.map((s) => ({ id: s.id, title: s.title, block: { startsWith: s.startsWith, element: { tag: null, label: null }, fields: s.labels.map((l) => ({ label: l.text, property: l.text })) } })),
+  }).model;
+  if (!probe) return null;
+  const reading = readColumns(pages, probe);
+  const samples = (sectionId: string | null, label: string) =>
+    (sectionId === null ? reading.document : reading.blocks.filter((b) => b.sectionId === sectionId).flatMap((b) => b.values)).filter((v) => foldLabel(v.label) === foldLabel(label)).map((v) => v.text);
+  // A text in the labels' font with no colon and nothing beside it is no label (a sentence of the form).
+  const kept = (sectionId: string | null) => (l: { text: string; closed: boolean }) => l.closed || samples(sectionId, l.text).length > 0;
+  const fieldOf = (sectionId: string | null) => (l: { text: string }): DraftField => ({ label: l.text, property: l.text, type: guessType(samples(sectionId, l.text)) });
+
+  const drafted: DraftSection[] = sections
+    .map((s, i) => {
+      const fields = s.labels.filter(kept(s.id)).map(fieldOf(s.id));
+      // The first section tells the document itself, unless its elements repeat.
+      const kind: DraftSectionKind = s.startsWith || i > 0 ? 'block' : 'document';
+      const named = fields.find((f) => samples(s.id, f.label).some(hasLetter)) ?? fields[0];
+      return {
+        id: s.id,
+        title: s.title,
+        kind,
+        fields: kind === 'document' ? fields.map((f) => (f.type === 'event' ? { ...f, type: 'date' as const } : f)) : fields,
+        startsWith: kind === 'block' ? s.startsWith : '',
+        tag: kind === 'block' ? tagOf(s.title) : '',
+        nameTemplate: kind === 'block' && named ? `{${named.label}}` : '',
+        links: [],
+      };
+    })
+    .filter((s) => s.fields.length);
+  if (!drafted.length) return null;
+  return {
+    id: slug(modelName),
+    name: modelName,
+    signature: titles.filter((t) => t.page === 1).slice(0, 2).map((t) => t.text),
+    empty: [],
+    documentLink: '',
+    header: header.filter(kept(null)).map(fieldOf(null)).map((f) => (f.type === 'event' ? { ...f, type: 'date' as const } : f)),
+    sections: drafted,
+    layout: 'columns',
   };
 }
 
@@ -576,10 +712,13 @@ export function ignoredStart(text: string): string {
   return hasLetter(head) ? head : t;
 }
 
-/** Actions offered for a line: opening a block needs a section, and a form read line by line (otherwise one block per section). */
+/** Whether a label may open blocks: forms read line by line or in columns (the others give one block per section). */
+const repeats = (d: FormDraft) => !d.layout || d.layout === 'columns';
+
+/** Actions offered for a line: opening a block needs a section of fields. */
 export function lineActions(target: LineTarget, draft: FormDraft): LineAction[] {
   const section = draft.sections.find((s) => s.id === target.sectionId);
-  const opens = !draft.layout && section && (section.kind === 'block' || section.kind === 'document');
+  const opens = repeats(draft) && section && (section.kind === 'block' || section.kind === 'document');
   return [
     'label',
     ...(opens ? (['opensBlock'] as const) : []),
@@ -721,4 +860,100 @@ function qualifyLine(draft: FormDraft, target: LineTarget, action: LineAction): 
       }
     : { ...section, fields };
   return { ...draft, sections: draft.sections.map((s) => (s === section ? changed : s)) };
+}
+
+// ─── Texts of the page the model already reads ───────────────
+
+/**
+ * What can be said of a text the model reads: a title that is none, a
+ * label that starts (or does not start) a new element, a field that names
+ * the element or is not kept, a value that means nothing was filled.
+ */
+export type ReadAction = 'notTitle' | 'opens' | 'notOpens' | 'name' | 'addName' | 'skip' | 'empty';
+export type MarkAction = LineAction | ReadAction;
+
+const labelsOf = (f: DraftField) => [f.label, ...(f.aliases ?? [])];
+const sameField = (f: DraftField, label: string) => labelsOf(f).some((l) => foldLabel(l) === foldLabel(label));
+
+/** The field of the draft a label or a value of the page belongs to, with where it is kept. */
+function fieldOfMark(draft: FormDraft, mark: FormMark): { field: DraftField; section: DraftSection | null } | null {
+  if (!mark.label) return null;
+  const section = draft.sections.find((s) => s.id === mark.sectionId) ?? null;
+  const own = section?.fields.find((f) => f.type !== 'skip' && sameField(f, mark.label!));
+  if (own) return { field: own, section };
+  // A field of the document is read in any section without fields of its own.
+  const doc = [...draft.header.map((f) => ({ field: f, section: null as DraftSection | null })), ...draft.sections.filter((s) => s.kind === 'document').flatMap((s) => s.fields.map((f) => ({ field: f, section: s })))];
+  return doc.find((d) => d.field.type !== 'skip' && sameField(d.field, mark.label!)) ?? null;
+}
+
+/** Fields the name of a section's element is made of, in order. */
+export function nameFields(template: string): string[] {
+  return [...template.matchAll(/\{([^}|]+)/g)].map((m) => m[1].trim());
+}
+
+/** Actions offered for a text of the page, whatever the model makes of it. */
+export function markActions(mark: FormMark, draft: FormDraft): MarkAction[] {
+  if (mark.role === 'unread') return lineActions(mark, draft);
+  if (mark.role === 'title') return ['notTitle'];
+  const found = fieldOfMark(draft, mark);
+  // A label the model does not know, told by its font: taken as a field.
+  if (!found) return mark.role === 'label' ? ['label', ...(repeats(draft) && mark.sectionId ? (['opensBlock'] as const) : [])] : ['title'];
+  const { field, section } = found;
+  const inBlocks = section?.kind === 'block';
+  const out: MarkAction[] = [];
+  if (mark.role === 'label' && section && repeats(draft)) out.push(inBlocks && sameField(field, section.startsWith) ? 'notOpens' : 'opens');
+  if (inBlocks && field.type !== 'checks') {
+    const used = nameFields(section.nameTemplate);
+    if (!used.some((u) => sameField(field, u))) out.push('name', ...(used.length ? (['addName'] as const) : []));
+  }
+  // A title read as the end of the value above it.
+  if (mark.role === 'value') out.push('empty', 'title');
+  out.push('skip');
+  return out;
+}
+
+/**
+ * The draft with a text of the page qualified. `own` is the text of the
+ * mark itself (a value on a line shared with its label), for a value read
+ * as empty.
+ */
+export function applyMarkAction(draft: FormDraft, mark: FormMark, action: MarkAction, own?: string): FormDraft {
+  if (mark.role === 'unread' || action === 'label' || action === 'opensBlock' || action === 'title' || action === 'signature' || action === 'ignore') {
+    // A value taken as a title: its own text, not the label beside it.
+    return applyLineAction(draft, mark.role === 'value' && own ? { ...mark, text: own, label: undefined } : mark, action as LineAction);
+  }
+  if (action === 'notTitle') {
+    const gone = draft.sections.find((s) => s.id === mark.sectionId);
+    if (!gone) return draft;
+    const drop = (f: DraftField): DraftField => (f.addTo === gone.id ? { ...f, addTo: undefined } : f);
+    return {
+      ...draft,
+      fromPage: (draft.fromPage ?? []).filter((p) => !(p.kind === 'title' && sameText(p.text, gone.title))),
+      header: draft.header.map(drop),
+      sections: draft.sections.filter((s) => s !== gone).map((s) => ({ ...s, fields: s.fields.map(drop), links: s.links.filter((l) => l.to !== gone.id), ...(s.textAddTo === gone.id ? { textAddTo: undefined } : {}) })),
+    };
+  }
+  if (action === 'empty') {
+    const text = (own ?? mark.text).replace(/\s+/g, ' ').trim();
+    if (!text || draft.empty.some((e) => sameText(e, text))) return draft;
+    return { ...draft, empty: [...draft.empty, text], fromPage: [...(draft.fromPage ?? []), { kind: 'empty', text }] };
+  }
+  const found = fieldOfMark(draft, mark);
+  if (!found) return draft;
+  const { field, section } = found;
+  const inSection = (change: (s: DraftSection) => DraftSection): FormDraft => (section ? { ...draft, sections: draft.sections.map((s) => (s === section ? change(s) : s)) } : draft);
+  if (action === 'skip') {
+    const off = (fields: DraftField[]) => fields.map((f) => (f === field ? { ...f, type: 'skip' as const } : f));
+    return section ? inSection((s) => ({ ...s, fields: off(s.fields) })) : { ...draft, header: off(draft.header) };
+  }
+  if (action === 'opens') {
+    return inSection((s) => ({ ...s, kind: 'block', startsWith: field.label, tag: s.tag || tagOf(s.title), nameTemplate: s.nameTemplate || `{${field.label}}` }));
+  }
+  if (action === 'notOpens') {
+    // Read line by line, blocks need a label to open them: the fields go back to the document.
+    return inSection((s) => ({ ...s, startsWith: '', ...(draft.layout ? {} : { kind: 'document' as const }) }));
+  }
+  if (action === 'name') return inSection((s) => ({ ...s, nameTemplate: `{${field.label}}` }));
+  if (action === 'addName') return inSection((s) => ({ ...s, nameTemplate: `${s.nameTemplate} {${field.label}}`.trim() }));
+  return draft;
 }
