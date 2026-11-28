@@ -365,10 +365,14 @@ function draftColumns(pages: FormPageInput[], name: string): FormDraft | null {
 
 /** The draft as an importable model (the JSON format of the documentation). */
 export function draftToRaw(d: FormDraft): Record<string, unknown> {
-  const used = (f: DraftField) => f.type === 'read' || (f.type !== 'skip' && !!f.property.trim() && (!f.template || !!f.template.trim()));
+  // In columns, values are bounded by the labels the model knows only: a label
+  // not kept stays known, read and not offered, or its text and its value
+  // would be taken for the rest of the value beside them.
+  const bounds = (f: DraftField) => d.layout === 'columns' && f.type === 'skip' && f.template === undefined && !!f.label.trim();
+  const used = (f: DraftField) => f.type === 'read' || bounds(f) || (f.type !== 'skip' && !!f.property.trim() && (!f.template || !!f.template.trim()));
   const labelOf = (f: DraftField) => (f.aliases?.length ? [f.label, ...f.aliases] : f.label);
   const field = (f: DraftField, eventName?: string): Record<string, unknown> => {
-    if (f.type === 'read') return { label: labelOf(f), offer: false };
+    if (f.type === 'read' || f.type === 'skip') return { label: labelOf(f), offer: false };
     if (f.type === 'checks') return { ...(f.label ? { label: labelOf(f) } : {}), property: f.property.trim(), checks: true };
     if (f.template !== undefined) return { property: f.property.trim(), value: f.template.trim(), ...(f.type === 'date' || f.type === 'number' || f.type === 'boolean' ? { type: f.type } : {}) };
     return f.type === 'event'
@@ -410,11 +414,17 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
 
 /** An existing model back in the editor. */
 export function draftFromModel(m: FormModel): FormDraft {
+  // In columns, a label read and not offered that no name uses only bounds the values: not kept.
+  const templates = [
+    ...m.documentFields.flatMap((f) => [f.value ?? '', f.event ?? '']),
+    ...m.sections.flatMap((s) => (s.block ? [s.block.element.label ?? '', ...s.block.links.map((l) => l.label), ...s.block.fields.flatMap((f) => [f.value ?? '', f.event ?? ''])] : [])),
+  ].flatMap(nameFields).map(foldLabel);
+  const boundOnly = (f: FormModel['documentFields'][number]) => m.layout === 'columns' && f.offer === false && !f.labels.some((l) => templates.includes(foldLabel(l)));
   const fieldOf = (f: FormModel['documentFields'][number]): DraftField => ({
     label: f.labels[0],
     ...(f.labels.length > 1 ? { aliases: f.labels.slice(1) } : {}),
     property: f.property ?? f.labels[0],
-    type: f.offer === false ? 'read' : f.checks ? 'checks' : f.event ? 'event' : (f.type ?? 'text'),
+    type: boundOnly(f) ? 'skip' : f.offer === false ? 'read' : f.checks ? 'checks' : f.event ? 'event' : (f.type ?? 'text'),
     ...(f.value ? { template: f.value } : {}),
     ...(f.labelIsValue ? { labelIsValue: true as const } : {}),
     ...(f.addTo ? { addTo: f.addTo } : {}),
@@ -788,7 +798,8 @@ const sameText = (a: string, b: string) => foldLabel(a) === foldLabel(b);
 
 /** Texts taken from the document still in what the model would export. */
 export function pageTexts(d: FormDraft): PageText[] {
-  const used = (f: DraftField) => f.type !== 'skip';
+  // In columns, the labels not kept are exported too (they bound the values).
+  const used = (f: DraftField) => f.type !== 'skip' || d.layout === 'columns';
   return (d.fromPage ?? []).filter((p) => {
     if (p.kind === 'signature') return d.signature.some((s) => sameText(s, p.text));
     if (p.kind === 'ignore') return (d.ignore ?? []).some((s) => sameText(s, p.text));
@@ -956,4 +967,139 @@ export function applyMarkAction(draft: FormDraft, mark: FormMark, action: MarkAc
   if (action === 'name') return inSection((s) => ({ ...s, nameTemplate: `{${field.label}}` }));
   if (action === 'addName') return inSection((s) => ({ ...s, nameTemplate: `${s.nameTemplate} {${field.label}}`.trim() }));
   return draft;
+}
+
+// ─── A model built from examples ─────────────────────────────
+//
+// A new model starts with nothing kept. What the first reading of the
+// document understood (`detected`: its sections, their labels, where an
+// element starts) stays known, to answer the user's gestures: a text
+// designated as an element or as a property turns on its field, and what
+// the model then reads elsewhere in the document shows at once.
+
+/** The draft with nothing kept: every field off, every section giving nothing. */
+export function blankDraft(d: FormDraft): FormDraft {
+  const off = (fields: DraftField[]) => fields.filter((f) => f.template === undefined).map((f) => ({ ...f, type: 'skip' as const }));
+  return {
+    ...d,
+    documentLink: '',
+    header: off(d.header),
+    sections: d.sections.map((s) => ({ ...s, kind: 'text' as const, fields: off(s.fields), startsWith: '', tag: '', nameTemplate: '', links: [] })),
+  };
+}
+
+/** What a text the model does not keep yet can become: an element named by it, a part of that name, a property. */
+export type ExampleAction = 'element' | 'addName' | 'property';
+
+/** The field of the draft, kept or not, of a label or a value. */
+function anyField(draft: FormDraft, mark: FormMark): { field: DraftField; section: DraftSection | null } | null {
+  if (!mark.label) return null;
+  const section = draft.sections.find((s) => s.id === mark.sectionId) ?? null;
+  const own = section?.fields.find((f) => sameField(f, mark.label!));
+  if (own) return { field: own, section };
+  const head = draft.header.find((f) => sameField(f, mark.label!));
+  return head ? { field: head, section: null } : null;
+}
+
+/**
+ * Gestures offered for a text the first reading understood (`mark`, from the
+ * reading of `detected`) and the draft does not keep. None when the draft
+ * already keeps it: `markActions` then applies.
+ */
+export function exampleActions(mark: FormMark, draft: FormDraft): ExampleAction[] {
+  if (mark.role === 'title') return [];
+  let section: DraftSection | null;
+  if (mark.role === 'unread') {
+    // A text nothing read: a label by its look, or a value by the label left of it.
+    if (!(mark.answers ?? mark.label)) return [];
+    section = draft.sections.find((s) => s.id === mark.sectionId) ?? null;
+  } else {
+    const found = anyField(draft, mark);
+    if (!found || found.field.type !== 'skip') return [];
+    section = found.section;
+  }
+  if (!section) return ['property'];
+  if (section.kind === 'list' || section.kind === 'note') return [];
+  return [section.kind === 'block' && section.nameTemplate ? 'addName' : 'element', 'property'];
+}
+
+/** The draft with a text designated as an example; the type of its field and where an element starts come from `detected`. */
+export function applyExample(draft: FormDraft, detected: FormDraft, mark: FormMark, action: ExampleAction): FormDraft {
+  if (mark.role === 'unread') {
+    // The label deduced from the page becomes a field of the section, then the example applies to it.
+    const label = mark.answers ?? mark.label;
+    if (!label) return draft;
+    const known: FormMark = { ...mark, role: 'value', label };
+    if (anyField(draft, known)) return applyExample(draft, detected, known, action);
+    const added: DraftField = { label, property: label, type: 'skip' };
+    const inSection = draft.sections.some((s) => s.id === mark.sectionId);
+    const withField: FormDraft = {
+      ...draft,
+      fromPage: [...(draft.fromPage ?? []), { kind: 'label', text: label }],
+      header: inSection ? draft.header : [...draft.header, added],
+      sections: draft.sections.map((s) => (s.id === mark.sectionId ? { ...s, fields: [...s.fields, added] } : s)),
+    };
+    return applyExample(withField, detected, known, action);
+  }
+  const found = anyField(draft, mark);
+  if (!found) return draft;
+  const { field, section } = found;
+  const known = anyField(detected, mark);
+  const guessed = known && known.field.type !== 'skip' ? known.field.type : 'text';
+  const inBlocks = action !== 'property' || section?.kind === 'block';
+  // A period makes an event of an element; of the document, a date.
+  const type: DraftFieldType = guessed === 'event' && !inBlocks ? 'date' : guessed;
+  const on = (fields: DraftField[]) => fields.map((f) => (f === field ? { ...f, type } : f));
+  if (!section) return { ...draft, header: on(draft.header) };
+  const change = (s: DraftSection): DraftSection => {
+    const fields = on(s.fields);
+    if (action === 'property') return { ...s, fields, kind: s.kind === 'text' ? 'document' : s.kind };
+    const first = detected.sections.find((o) => o.id === s.id);
+    // Read line by line, an element needs a label to start at: the first of the section.
+    const startsWith = s.startsWith || (first?.kind === 'block' ? first.startsWith : '') || (draft.layout ? '' : (fields[0]?.label ?? ''));
+    return {
+      ...s,
+      fields: fields.map((f) => (f.type === 'date' && guessedOf(detected, s.id, f) === 'event' ? { ...f, type: 'event' as const } : f)),
+      kind: 'block',
+      startsWith,
+      tag: s.tag || tagOf(s.title),
+      nameTemplate: `${s.kind === 'block' ? s.nameTemplate : ''} {${field.label}}`.trim(),
+    };
+  };
+  return { ...draft, sections: draft.sections.map((s) => (s === section ? change(s) : s)) };
+}
+
+/** Type the first reading gave a field of a section. */
+function guessedOf(detected: FormDraft, sectionId: string, f: DraftField): DraftFieldType | undefined {
+  return detected.sections.find((s) => s.id === sectionId)?.fields.find((o) => sameField(o, f.label))?.type;
+}
+
+/** The label of a text: its own, the one its value answers, or the one deduced from the page. */
+const labelOfMark = (m: FormMark) => (m.role === 'unread' ? (m.label ?? m.answers) : m.role === 'title' ? undefined : m.label);
+
+/**
+ * The draft with a zone framed around one element: the texts of the zone
+ * (`marks`, in reading order) tell the section it lies in and the label it
+ * starts at, the first of the zone. The section then gives one element at
+ * each occurrence of that label, named by it until the user names it
+ * otherwise. Unchanged when the zone holds no label, or lies before the
+ * first title.
+ */
+export function applyZone(draft: FormDraft, detected: FormDraft, marks: FormMark[]): FormDraft {
+  const first = marks.find((m) => labelOfMark(m) && draft.sections.some((s) => s.id === m.sectionId && s.kind !== 'list' && s.kind !== 'note'));
+  if (!first) return draft;
+  const label = labelOfMark(first)!;
+  const section = draft.sections.find((s) => s.id === first.sectionId)!;
+  const named = section.kind === 'block' && !!section.nameTemplate;
+  const actions = exampleActions(first, draft);
+  // Already kept: only where an element starts changes.
+  const next = actions.length ? applyExample(draft, detected, first, named ? 'property' : 'element') : draft;
+  return {
+    ...next,
+    sections: next.sections.map((s) => {
+      if (s.id !== section.id) return s;
+      const field = s.fields.find((f) => sameField(f, label));
+      return { ...s, kind: 'block', startsWith: field?.label ?? label, tag: s.tag || tagOf(s.title), nameTemplate: s.nameTemplate || `{${field?.label ?? label}}` };
+    }),
+  };
 }

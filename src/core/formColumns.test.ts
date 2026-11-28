@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { formMarks, readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { draftFromModel, draftFromPages, draftToRaw, readableModel } from './formDraft.ts';
+import { applyExample, blankDraft, draftFromModel, draftFromPages, draftToRaw, exampleActions, readableModel } from './formDraft.ts';
 import { pdfPageText } from './pageText.ts';
 import { blockDraft } from './formSession.ts';
 
@@ -310,5 +310,46 @@ describe('first model of a form in columns', () => {
   it('leaves a sheet with one pair on each row to the other readings', () => {
     const single = three.filter(([, x]) => x < 300);
     expect(draftFromPages([page(single)], '').layout).toBeUndefined();
+  });
+});
+
+describe('labels of a form in columns that are not kept', () => {
+  it('stay known to the reader, so that their text is not taken for the value beside it', () => {
+    const d = draftFromModel(REGISTER_MODEL);
+    const off = { ...d, sections: d.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (f.label === 'Nombre de parts' ? { ...f, type: 'skip' as const } : f)) })) };
+    const model = readableModel(off)!;
+    const r = readForm([page(REGISTER)], model);
+    expect(r.blocks[0].values.find((v) => v.label === 'Adresse')?.text).toBe('12 rue des Tilleuls Bâtiment B VILLEFICTIVE');
+    expect(blockDraft(r.blocks[0], model).rows.map((row) => row.key)).toEqual(['Nom', 'Adresse', 'Valeur']);
+    // Back in the editor, the label is still not kept.
+    expect(draftFromModel(model).sections[0].fields.find((f) => f.label === 'Nombre de parts')?.type).toBe('skip');
+  });
+});
+
+describe('an example given on a text the first reading did not understand', () => {
+  // A model that knows the titles only: every label and value is unread.
+  const bare = draftFromModel(normalizeFormModel({ name: 'Registre', layout: 'columns', signature: ['Registre de démonstration'], sections: [{ id: 'associes', title: 'Associés', text: true }] }).model!);
+  const pages = [page(REGISTER)];
+  const unread = formMarks(pages, readableModel(bare)!, new Set()).filter((m) => m.role === 'unread');
+
+  it('tells the label a value answers from the text left of it, a value on several lines included', () => {
+    const of = (text: string) => unread.find((m) => m.text === text && m.sectionId === 'associes');
+    expect(of('Camille ARNOUX')?.answers).toBe('Nom');
+    expect(of('700')?.answers).toBe('Nombre de parts');
+    expect(of('Bâtiment B')?.answers).toBe('Adresse');
+    expect(of('10')?.answers).toBe('Valeur de chaque part');
+    expect(of('Nom :')).toMatchObject({ label: 'Nom' });
+  });
+
+  it('makes an element of it, and finds the others', () => {
+    const name = unread.find((m) => m.text === 'Camille ARNOUX')!;
+    expect(exampleActions(name, bare)).toEqual(['element', 'property']);
+    const d = applyExample(bare, blankDraft(bare), name, 'element');
+    expect(d.sections[0]).toMatchObject({ kind: 'block', nameTemplate: '{Nom}' });
+    expect(d.fromPage).toEqual([{ kind: 'label', text: 'Nom' }]);
+    // One element so far: the label that starts a new one is the user's to tell.
+    const opened = { ...d, sections: d.sections.map((s) => ({ ...s, startsWith: 'Nom' })) };
+    // The last one lies under a title this model does not know.
+    expect(readForm(pages, readableModel(opened)!).blocks.map((b) => b.values[0].text)).toEqual(['Camille ARNOUX', 'Dominique EXEMPLE', 'Camille ARNOUX']);
   });
 });

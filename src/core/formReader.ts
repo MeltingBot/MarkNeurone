@@ -529,6 +529,8 @@ export interface FormMark extends ValueAnchor {
   label?: string;
   /** A label that opens a block. */
   opens?: true;
+  /** For an unread text: the label it seems to answer, the text left of it on its row. */
+  answers?: string;
 }
 
 /**

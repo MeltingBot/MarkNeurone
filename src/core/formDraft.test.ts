@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
 import { readForm, type FormPageInput, type FormTextItem } from './formReader.ts';
-import { applyLineAction, applyMarkAction, markActions, withDocumentTexts, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
+import { applyExample, applyLineAction, applyMarkAction, applyZone, blankDraft, exampleActions, markActions, withDocumentTexts, pageTexts, withoutPageText, readableModel, draftFromModel, draftFromPages, draftToRaw, ignoredStart, labelOfLine, lineActions, withDetected, type FormDraft } from './formDraft.ts';
 
 // Fictional form: titles in font T (larger), labels in L, values in V.
 type Row = [string, 'T' | 'L' | 'V'];
@@ -296,5 +296,98 @@ describe('texts of the page the model already reads', () => {
     expect(pageTexts(d).map((p) => p.kind)).toContain('empty');
     expect(applyMarkAction(draft, mark('label', 'faits', 'Commune'), 'skip').sections[0].fields[1].type).toBe('skip');
     expect(applyMarkAction(draft, mark('value', null, 'Référence'), 'skip').header[0].type).toBe('skip');
+  });
+});
+
+describe('a model built from examples', () => {
+  const field = (label: string, type: FormDraft['header'][number]['type'] = 'text'): FormDraft['header'][number] => ({ label, property: label, type });
+  const detected: FormDraft = {
+    id: 'fiche',
+    name: 'Fiche',
+    signature: ['Fiche'],
+    empty: ['Non renseigné'],
+    documentLink: '',
+    header: [field('Référence')],
+    sections: [
+      { id: 'faits', title: 'Faits', kind: 'block', fields: [field('Qualification'), field('Période', 'event'), field('Commune')], startsWith: 'Qualification', tag: 'Faits', nameTemplate: '{Qualification} {Période|date}', links: [] },
+      { id: 'suites', title: 'Suites', kind: 'document', fields: [field('Mesure'), field('Délai', 'event')], startsWith: '', tag: '', nameTemplate: '', links: [] },
+    ],
+  };
+  const blank = blankDraft(detected);
+  const mark = (sectionId: string | null, label: string, role: 'value' | 'label' = 'value') => ({ page: 1, start: 0, end: 1, text: 'x', role, sectionId, label });
+
+  it('starts with nothing kept, and reads nothing', () => {
+    expect(blank.sections.map((s) => `${s.kind}:${s.startsWith}:${s.nameTemplate}`)).toEqual(['text::', 'text::']);
+    expect([...blank.header, ...blank.sections.flatMap((s) => s.fields)].every((f) => f.type === 'skip')).toBe(true);
+    const model = readableModel(blank)!;
+    expect(model.documentFields).toEqual([]);
+    expect(model.sections.every((s) => !s.block)).toBe(true);
+    expect(blank.empty).toEqual(['Non renseigné']);
+  });
+
+  it('offers an element or a property for a text not kept yet, nothing once it is', () => {
+    expect(exampleActions(mark('faits', 'Commune'), blank)).toEqual(['element', 'property']);
+    expect(exampleActions(mark(null, 'Référence'), blank)).toEqual(['property']);
+    const d = applyExample(blank, detected, mark('faits', 'Qualification'), 'element');
+    expect(exampleActions(mark('faits', 'Qualification'), d)).toEqual([]);
+    expect(exampleActions(mark('faits', 'Commune'), d)).toEqual(['addName', 'property']);
+  });
+
+  it('makes elements of a section from the text that names one, starting where the first reading saw them start', () => {
+    const d = applyExample(blank, detected, mark('faits', 'Commune'), 'element');
+    expect(d.sections[0]).toMatchObject({ kind: 'block', startsWith: 'Qualification', tag: 'Faits', nameTemplate: '{Commune}' });
+    expect(d.sections[0].fields.map((f) => f.type)).toEqual(['skip', 'skip', 'text']);
+    const named = applyExample(d, detected, mark('faits', 'Qualification'), 'addName');
+    expect(named.sections[0].nameTemplate).toBe('{Commune} {Qualification}');
+    expect(readableModel(named)!.sections[0].block?.fields.map((f) => f.labels[0])).toEqual(['Qualification', 'Commune']);
+  });
+
+  it('keeps a property with the type the first reading gave it', () => {
+    const d = applyExample(applyExample(blank, detected, mark('faits', 'Commune'), 'element'), detected, mark('faits', 'Période'), 'property');
+    expect(d.sections[0].fields[1].type).toBe('event');
+    const doc = applyExample(blank, detected, mark('suites', 'Délai'), 'property');
+    expect(doc.sections[1]).toMatchObject({ kind: 'document' });
+    expect(doc.sections[1].fields[1].type).toBe('date');
+    expect(applyExample(blank, detected, mark(null, 'Référence'), 'property').header[0].type).toBe('text');
+  });
+
+  it('starts an element at the first label of a section read line by line, when the first reading saw no element there', () => {
+    const d = applyExample(blank, detected, mark('suites', 'Délai'), 'element');
+    expect(d.sections[1]).toMatchObject({ kind: 'block', startsWith: 'Mesure', nameTemplate: '{Délai}' });
+    expect(d.sections[1].fields[1].type).toBe('event');
+    expect(applyExample({ ...blank, layout: 'columns' }, detected, mark('suites', 'Délai'), 'element').sections[1].startsWith).toBe('');
+  });
+});
+
+describe('a zone framed around one element', () => {
+  const field = (label: string): FormDraft['header'][number] => ({ label, property: label, type: 'text' });
+  const detected: FormDraft = {
+    id: 'fiche', name: 'Fiche', signature: ['Fiche'], empty: [], documentLink: '', header: [],
+    sections: [{ id: 'personnes', title: 'Personnes', kind: 'document', fields: [field('Nom'), field('Adresse')], startsWith: '', tag: '', nameTemplate: '', links: [] }],
+  };
+  const blank = blankDraft(detected);
+  const mark = (role: 'value' | 'label' | 'unread', label: string, extra: object = {}) => ({ page: 1, start: 0, end: 1, text: 'x', role, sectionId: 'personnes', ...(role === 'unread' ? {} : { label }), ...extra });
+
+  it('gives one element at each occurrence of the first label of the zone, named by it', () => {
+    const d = applyZone(blank, detected, [mark('label', 'Nom'), mark('value', 'Nom'), mark('label', 'Adresse'), mark('value', 'Adresse')]);
+    expect(d.sections[0]).toMatchObject({ kind: 'block', startsWith: 'Nom', tag: 'Personnes', nameTemplate: '{Nom}' });
+    expect(d.sections[0].fields.map((f) => f.type)).toEqual(['text', 'skip']);
+  });
+
+  it('deduces the label from the page when the first reading did not understand the zone', () => {
+    const d = applyZone(blank, detected, [mark('unread', '', { label: 'Qualité' }), mark('unread', '', { answers: 'Qualité' })]);
+    expect(d.sections[0]).toMatchObject({ kind: 'block', startsWith: 'Qualité', nameTemplate: '{Qualité}' });
+    expect(d.fromPage).toEqual([{ kind: 'label', text: 'Qualité' }]);
+  });
+
+  it('moves where an element starts without renaming it', () => {
+    const named = applyZone(blank, detected, [mark('value', 'Adresse')]);
+    const d = applyZone({ ...named, sections: named.sections.map((s) => ({ ...s, nameTemplate: '{Adresse} x' })) }, detected, [mark('label', 'Nom')]);
+    expect(d.sections[0]).toMatchObject({ startsWith: 'Nom', nameTemplate: '{Adresse} x' });
+  });
+
+  it('changes nothing for a zone without a label', () => {
+    expect(applyZone(blank, detected, [])).toBe(blank);
+    expect(applyZone(blank, detected, [{ page: 1, start: 0, end: 1, text: 'x', role: 'unread', sectionId: 'personnes' }])).toBe(blank);
   });
 });

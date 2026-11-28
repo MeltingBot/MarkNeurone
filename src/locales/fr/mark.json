@@ -426,5 +426,9 @@
   "model_check_no_block": "{{section}} : aucun élément trouvé",
   "model_check_no_name": "{{element}} : sans nom",
   "model_check_same_name": "{{section}} : {{count}} éléments nommés « {{name}} »",
-  "model_check_missing_field": "{{element}} : pas de « {{label}} »"
+  "model_check_missing_field": "{{element}} : pas de « {{label}} »",
+  "model_empty_state": "Encadrer un élément dans le document",
+  "model_skipped_one": "{{count}} non reprise",
+  "model_skipped_other": "{{count}} non reprises",
+  "model_more": "Réglages"
 }

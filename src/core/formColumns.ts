@@ -115,12 +115,28 @@ export function marksColumns(pages: FormPageInput[], model: FormModel, textSecti
   const unread = phrases.filter((p) => !taken.has(p) && !textSections.has(sectionAt(p) ?? '') && reported(p.text, model));
   const colon = (p: Phrase) => /:\s*$/.test(p.text);
   const under = (p: Phrase, q: Phrase) => q.page === p.page && Math.abs(q.x0 - p.x0) <= ALIGNED && p.y - q.y > 0 && p.y - q.y <= Math.max(p.size, q.size) * LABEL_LINES;
-  for (const p of unread) {
-    // A label on two lines, the colon at the end of the second: offered whole from either line.
+  // A label on two lines, the colon at the end of the second: offered whole from either line.
+  const ownLabel = (p: Phrase): string | null => {
     const next = colon(p) ? undefined : unread.find((q) => under(p, q) && colon(q));
     const prev = colon(p) ? unread.find((q) => under(q, p) && !colon(q)) : undefined;
-    const label = next ? `${p.text} ${next.text}` : prev ? `${prev.text} ${p.text}` : null;
-    add(p, { role: 'unread', sectionId: sectionAt(p), ...(label ? { label: label.replace(/\s*:\s*$/, '') } : {}) });
+    const label = next ? `${p.text} ${next.text}` : prev ? `${prev.text} ${p.text}` : colon(p) ? p.text : null;
+    return label ? label.replace(/\s*:\s*$/, '') : null;
+  };
+  // What an unread text seems to answer: the text just left of it on its row,
+  // or what the line right above it answers (a value on several lines).
+  const answers = new Map<Phrase, string>();
+  for (const p of unread) {
+    if (ownLabel(p)) continue;
+    const before = unread
+      .filter((q) => q !== p && q.page === p.page && q.x1 <= p.x0 + 2 && Math.abs(q.y - p.y) <= Math.max(q.size, p.size) * 0.35)
+      .reduce<Phrase | null>((a, b) => (!a || b.x1 > a.x1 ? b : a), null);
+    const above = before ? undefined : unread.find((q) => answers.has(q) && under(q, p));
+    const label = before ? (ownLabel(before) ?? before.text.replace(/\s*:\s*$/, '')) : above ? answers.get(above)! : null;
+    if (label && /\p{L}/u.test(label)) answers.set(p, label);
+  }
+  for (const p of unread) {
+    const label = ownLabel(p);
+    add(p, { role: 'unread', sectionId: sectionAt(p), ...(label ? { label } : {}), ...(answers.has(p) ? { answers: answers.get(p)! } : {}) });
   }
   return out.sort((a, b) => a.page - b.page || a.start - b.start);
 }

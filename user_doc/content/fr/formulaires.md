@@ -72,53 +72,49 @@ Les mêmes modèles se gèrent aussi dans l'onglet « Formulaires » des [régla
 
 ## Créer ou modifier un modèle
 
-« Créer depuis ce document » lit le document ouvert et propose un premier modèle. Le crayon ouvre de la même façon un modèle existant. L'éditeur occupe le panneau de droite, et le modèle se construit sur le document : celui-ci montre ce que le modèle lit, et un clic sur un texte permet de dire ce qu'il est.
+« Créer depuis ce document » ouvre l'éditeur sur un modèle vide. Vous décrivez le document en le marquant, comme pour un surlignage : vous encadrez un élément, puis vous surlignez ce qui compte. L'éditeur retrouve dans le document ce qui est bâti de la même façon. Le crayon ouvre de la même façon un modèle existant, avec tout ce qu'il lit déjà.
 
-Le premier modèle s'appuie sur la mise en page :
+### Encadrer un élément
 
-- les titres, écrits plus grand, délimitent les rubriques ;
-- les libellés, écrits dans une police à part, sont suivis de leur valeur ;
-- un libellé qui revient dans une rubrique commence à chaque fois un nouvel élément ;
-- une rubrique de lignes à puce ou de paires « Clé : valeur » devient une liste ;
-- une période devient un événement, et sa date de début est ajoutée au nom des éléments ;
-- une valeur qui revient sous plusieurs libellés (« Non renseigné ») est tenue pour vide.
+À l'ouverture, le curseur est celui de l'outil d'encadrement. Tracez un cadre autour d'un seul élément du document : une personne, un fait, un associé, avec ses informations. Le premier libellé du cadre devient le début d'un élément, et l'éditeur encadre de la même couleur tous les éléments de la rubrique qui commencent par ce libellé, numérotés : « Associé 1 », « Associé 2 ». Le nom de chaque élément est d'abord la valeur de ce premier libellé.
 
-Le nom du modèle reprend le titre du formulaire.
+Si un cadre englobe deux éléments ou en coupe un en deux, tracez un nouveau cadre autour d'un seul élément : le début est déplacé, le reste est conservé. L'outil d'encadrement se retrouve dans la barre d'outils (touche Z).
 
-### Ce que montre le document
+### Surligner ce qui compte
 
-- **Un cadre en pointillé** entoure chaque rubrique. Il devient plein pour la rubrique ouverte dans le panneau.
-- **Un cadre plein** entoure chaque élément trouvé, avec son tag et son rang : « Personne 1 », « Personne 2 ». Une rubrique qui décrit quatre personnes montre quatre cadres. Un cadre qui englobe deux personnes, ou qui coupe une personne en deux, signale que le début d'un élément est mal placé.
-- **Les valeurs lues** sont soulignées.
-- **Les textes non lus** sont signalés en jaune : ni titre, ni libellé, ni valeur. Le texte des rubriques qui ne donnent rien, de la note du document et des listes n'est pas signalé.
+Les valeurs que l'éditeur sait rattacher à un libellé sont marquées en gris. Sélectionnez un texte, ou cliquez dessus, puis choisissez :
 
-Les cadres et les textes signalés existent pour les formulaires à libellés et les fiches en colonnes. Les formulaires à cases et les PDF à champs montrent seulement leurs valeurs.
+- **Élément** : la valeur nomme les éléments de sa rubrique. Sans cadre tracé, c'est aussi le moyen de dire qu'une rubrique donne un élément ;
+- **Ajouter au nom de l'élément** : pour un nom fait de plusieurs informations, un prénom puis un nom ;
+- **Propriété** : l'information est reprise comme propriété de l'élément, ou de l'élément qui porte le document lorsque la rubrique ne donne pas d'éléments.
 
-### Corriger en cliquant sur le document
+Ce qui est repris passe en couleur, sur tous les éléments de la rubrique, et le nom de chaque élément est entouré d'un trait plein. Le modèle retient l'information (« Adresse »), pas le texte surligné : les documents suivants seront lus de la même façon.
 
-Un clic sur un texte du document ouvre sa rubrique dans le panneau et propose ce qui s'applique à ce texte :
+L'éditeur s'appuie sur une première lecture du document : titres écrits plus grand, libellés dans une police à part, chacun suivi de sa valeur. Pour un texte que cette lecture n'a pas compris, il déduit le libellé du texte placé à gauche de la valeur sur sa rangée. Si un texte n'est rattaché à rien, un clic propose aussi « Titre de rubrique », pour un titre qui n'a pas été reconnu.
+
+### Corriger
+
+Un clic sur un texte déjà repris propose ce qui s'applique :
 
 | Texte cliqué | Choix proposés |
 | --- | --- |
-| Texte non lu | **Information à reprendre** : son libellé rejoint les informations de la rubrique. **Un nouvel élément commence ici** : la rubrique donne un élément à chaque fois que ce libellé revient. **Titre de rubrique** : une rubrique est ajoutée. **Sert à reconnaître ce formulaire** (première page). **Ne pas signaler** : le début de la ligne, jusqu'au premier chiffre, n'est plus signalé |
 | Titre | **Ce n'est pas un titre** : la rubrique est retirée, par exemple lorsqu'un nom écrit en grand a été pris pour un titre |
 | Libellé | **Un nouvel élément commence ici**, ou **Ne commence pas un élément**. **Nom de l'élément** et **Ajouter au nom de l'élément**. **Ne pas reprendre** |
-| Valeur | **Nom de l'élément** et **Ajouter au nom de l'élément** : l'information correspondante nomme les éléments de la rubrique. **Valeur vide** : ce texte ne sera plus lu comme une valeur (« Non renseigné »). **Titre de rubrique**, lorsqu'un titre a été lu à la suite de la valeur précédente. **Ne pas reprendre** |
+| Valeur | **Nom de l'élément** et **Ajouter au nom de l'élément**. **Valeur vide** : ce texte ne sera plus lu comme une valeur (« Non renseigné »). **Titre de rubrique**, lorsqu'un titre a été lu à la suite de la valeur précédente. **Ne pas reprendre** |
 
-Pour nommer une personne par son prénom et son nom, cliquez sur son prénom puis « Nom de l'élément », sur son nom puis « Ajouter au nom de l'élément ». Le modèle retient les informations « Prénom » et « Nom », pas le texte cliqué : chaque personne des documents suivants sera nommée de la même façon.
+En modifiant un modèle existant, les textes que le modèle ne lit pas sont signalés en jaune, et un clic propose de les reprendre, d'en faire un titre ou de ne plus les signaler.
+
+Les cadres et les textes marqués existent pour les formulaires à libellés et les fiches en colonnes. Les formulaires à cases et les PDF à champs se règlent dans le panneau.
 
 ### Le panneau
 
-Le panneau présente les rubriques du modèle, une seule ouverte à la fois. Chaque rubrique indique ce qu'elle donne et, pour des éléments, combien le document en contient.
+Le panneau montre ce que le modèle créera. Il est vide tant que rien n'est repris, puis présente chaque rubrique qui donne quelque chose, une seule ouverte à la fois :
 
-Pour la rubrique ouverte :
-
-- **Cette rubrique donne** : des éléments (un par fait, par personne, par objet), des informations du document (propriétés de l'élément qui porte le document), une liste d'éléments (un par ligne à puce, avec ses paires « Clé : valeur » en propriétés), rien (les suggestions habituelles s'y appliquent), ou la note du document (le texte de la rubrique est proposé pour la note de l'élément qui porte le document) ;
-- **Un élément commence à** : le libellé qui commence chaque élément. Dans une fiche en colonnes, « Un seul élément » réunit toute la rubrique en un élément ;
-- **Tags** et **Nom de l'élément**. Le nom est fait d'informations de la rubrique, chacune retirée par sa croix ou ajoutée depuis la liste. Une période ajoutée au nom n'y met que sa première date ;
 - **Éléments trouvés** : le nom de chaque élément lu dans le document. Un clic mène à l'élément. Un élément sans nom est signalé ;
-- **Informations** : pour chacune, la valeur lue dans le document, le nom de la propriété et son type (texte, date, nombre, oui / non, événement, lu sans être proposé pour servir au nom ou à un champ composé, non repris). Au survol, ses valeurs sont encadrées dans le document ;
-- **Liens** : les autres rubriques vers lesquelles un lien sera proposé, avec son nom (par exemple « victime de »). Le nom peut reprendre une valeur entre accolades : `{Qualité} de` propose « Président de » pour le président et « Gérant de » pour le gérant.
+- **Nom de l'élément** : les informations qui le composent, chacune retirée par sa croix ou ajoutée depuis la liste. Une période ajoutée au nom n'y met que sa première date ;
+- **Tags** ;
+- **Informations** : une ligne par information reprise, avec la valeur lue dans le document. La croix la retire. Un clic sur la ligne permet de renommer la propriété et de changer son type (texte, date, nombre, oui / non, événement, lu sans être proposé pour servir au nom ou à un champ composé). Les informations non reprises sont listées à part et se reprennent d'un clic ;
+- **Réglages** : ce que donne la rubrique (des éléments, des informations du document, une liste d'éléments, rien, ou la note du document), le libellé où commence un élément, et les liens proposés vers les éléments d'autres rubriques, avec leur nom (par exemple « victime de »). Le nom d'un lien peut reprendre une valeur entre accolades : `{Qualité} de` propose « Président de » pour le président et « Gérant de » pour le gérant.
 
 Une information de type « Oui / non » crée une propriété booléenne : « oui », « x », « coché » ou « vrai » donnent oui, « non » ou « faux » donnent non, toute autre valeur reste du texte. Dans un formulaire à cases ou un PDF à champs, chaque case est aussi proposée comme information « Oui / non », non reprise au départ : activée, elle vaut oui si la case est cochée et non sinon, alors que « Cases cochées » ne retient que les cases cochées.
 
@@ -135,7 +131,7 @@ Le bas du panneau liste ce qui ne tient pas dans le document ouvert. Un clic mè
 - un élément sans nom ;
 - plusieurs éléments d'une rubrique portant le même nom : ajoutez au nom une information qui les distingue ;
 - un élément auquel manque une information imprimée dans tous les autres éléments de la rubrique : le début de l'élément est peut-être mal placé. Une information imprimée mais laissée vide n'est pas signalée ;
-- le nombre de textes non lus. Un clic mène au texte suivant.
+- en modifiant un modèle existant, le nombre de textes non lus. Un clic mène au texte suivant.
 
 Ces points n'empêchent pas d'enregistrer : un document peut contenir une rubrique vide ou deux faits de même nom.
 
@@ -181,7 +177,7 @@ Le passage associé à une valeur est son libellé imprimé, puisque la valeur e
 
 ### Fiches en colonnes
 
-Certaines fiches sont mises en page en colonnes : chaque libellé est à gauche de sa valeur, parfois sur deux lignes, et deux ou trois paires se partagent une même rangée. C'est le cas des fiches imprimées depuis une page web et de nombreux extraits de registre. Lorsque les libellés sont écrits dans une police à part et que des rangées portent deux paires, « Créer depuis ce document » choisit de lui-même cette lecture. Sinon, choisissez « En colonnes » dans la section « Lecture » de l'éditeur, ou indiquez `"layout": "columns"` dans le fichier de modèle :
+Certaines fiches sont mises en page en colonnes : chaque libellé est à gauche de sa valeur, parfois sur deux lignes, et deux ou trois paires se partagent une même rangée. C'est le cas des fiches imprimées depuis une page web et de nombreux extraits de registre. Lorsque les libellés sont écrits dans une police à part et que des rangées portent deux paires, l'éditeur choisit de lui-même cette lecture. Sinon, choisissez « En colonnes » dans la section « Lecture » de l'éditeur, ou indiquez `"layout": "columns"` dans le fichier de modèle :
 
 - chaque titre de rubrique ouvre une rubrique ;
 - une rubrique donne un seul élément, ou un élément à chaque fois que revient le libellé choisi dans « Un élément commence à » (les associés d'une société, chacun commençant par « Nom ») ;
@@ -191,7 +187,7 @@ Certaines fiches sont mises en page en colonnes : chaque libellé est à gauche 
 - dans un tableau, une valeur est rattachée à l'en-tête de sa colonne. Si le tableau a plusieurs rangées, les valeurs d'une même colonne sont réunies : relisez-les avant de valider ;
 - une mention écrite sous un libellé, dans la colonne des libellés, n'est pas ajoutée à sa valeur.
 
-Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé absent du modèle n'est pas proposé. Le premier modèle peut réunir en un seul libellé deux libellés placés l'un sous l'autre lorsque seul le second se termine par deux-points : corrigez alors le libellé dans le fichier de modèle.
+Ces fiches se lisent uniquement d'après les libellés du modèle : un libellé absent du modèle n'est pas proposé. Le modèle garde donc aussi les libellés non repris, pour que leur texte ne soit pas pris pour la suite d'une valeur voisine. La première lecture peut réunir en un seul libellé deux libellés placés l'un sous l'autre lorsque seul le second se termine par deux-points : corrigez alors le libellé dans le fichier de modèle.
 
 ## Format du fichier de modèle
 

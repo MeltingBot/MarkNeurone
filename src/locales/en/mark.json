@@ -426,5 +426,9 @@
   "model_check_no_block": "{{section}}: no element found",
   "model_check_no_name": "{{element}}: no name",
   "model_check_same_name": "{{section}}: {{count}} elements named \"{{name}}\"",
-  "model_check_missing_field": "{{element}}: no \"{{label}}\""
+  "model_check_missing_field": "{{element}}: no \"{{label}}\"",
+  "model_empty_state": "Frame an element in the document",
+  "model_skipped_one": "{{count}} not kept",
+  "model_skipped_other": "{{count}} not kept",
+  "model_more": "Settings"
 }

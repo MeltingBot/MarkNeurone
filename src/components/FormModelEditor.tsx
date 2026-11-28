@@ -68,56 +68,100 @@ function sampleOf(reading: FormReading | null, sectionId: string | null, f: Draf
   return pool.find((v) => sameLabel(f, v.label) || v.field?.labels.some((l) => sameLabel(f, l)))?.text ?? '';
 }
 
+/**
+ * The informations a section keeps, each on one line as it will be created:
+ * the property and a value of the document. A line opens on its settings
+ * (label as printed, name of the property, type). Those not kept stay
+ * listed apart, to be turned on.
+ */
 function FieldRows(p: { fields: DraftField[]; allowEvent: boolean; sample: (f: DraftField) => string; onChange: (fields: DraftField[]) => void; onHover: (label: string | null) => void }) {
-  const { h, t } = host();
+  const { api, React, h, t } = host();
+  const [open, setOpen] = React.useState<number | null>(null);
+  const [showOff, setShowOff] = React.useState(false);
   const typesOf = (f: DraftField): DraftFieldType[] =>
     f.type === 'checks' ? ['checks', 'skip']
       : f.template !== undefined ? ['text', 'date', 'number', 'boolean', 'skip']
         : p.allowEvent ? ['text', 'date', 'number', 'boolean', 'event', 'read', 'skip'] : ['text', 'date', 'number', 'boolean', 'read', 'skip'];
-  return h('div', { className: 'space-y-1.5' },
-    p.fields.map((f, i) => {
-      const set = (patch: Partial<DraftField>) => p.onChange(p.fields.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-      const muted = f.type === 'skip' || f.type === 'read';
-      const composed = f.template !== undefined;
-      const sample = composed || f.type === 'skip' ? '' : p.sample(f);
-      return h('div', { key: `${f.label}-${i}`, className: 'space-y-0.5', onMouseEnter: () => p.onHover(f.label), onMouseLeave: () => p.onHover(null) },
-        composed
-          ? h('div', { className: 'flex items-center gap-1' },
-              h('span', { className: 'text-[11px] font-medium text-text-secondary shrink-0' }, t('model_composed')),
+  const setAt = (i: number, patch: Partial<DraftField>) => p.onChange(p.fields.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const off = p.fields.map((f, i) => ({ f, i })).filter(({ f }) => f.type === 'skip');
+  const row = (f: DraftField, i: number) => {
+    const composed = f.template !== undefined;
+    const sample = composed ? f.template ?? '' : p.sample(f);
+    const opened = open === i;
+    return h('div', { key: `${f.label}-${i}`, className: 'rounded border border-border-default', onMouseEnter: () => p.onHover(f.label), onMouseLeave: () => p.onHover(null) },
+      h('div', { className: 'flex items-center gap-1 pl-2 pr-1 py-1' },
+        h('button', { type: 'button', onClick: () => setOpen(opened ? null : i), 'aria-expanded': opened, className: 'flex-1 min-w-0 flex items-baseline gap-2 text-left' },
+          h('span', { className: `text-xs font-medium truncate shrink-0 max-w-[55%] ${f.type === 'read' ? 'text-text-tertiary' : 'text-text-primary'}`, title: f.property || f.label }, f.property || f.label || t('model_composed')),
+          h('span', { className: 'text-xs text-text-tertiary truncate min-w-0', title: sample }, sample)),
+        f.type !== 'text' ? h('span', { className: `${S.TYPE_BADGE} shrink-0` }, t(`model_type_${f.type}`)) : null,
+        h('button', {
+          type: 'button',
+          onClick: () => (composed ? p.onChange(p.fields.filter((_, j) => j !== i)) : setAt(i, { type: 'skip' })),
+          title: t('model_line_skip'),
+          'aria-label': t('model_line_skip'),
+          className: `${S.ICON_BUTTON_DANGER} shrink-0`,
+        }, h(api.icons.X, { size: 12 }))),
+      opened
+        ? h('div', { className: 'px-2 pb-2 space-y-1.5 border-t border-border-default pt-2' },
+            composed
+              ? h('input', {
+                  className: S.INPUT_COMPACT,
+                  value: f.template,
+                  placeholder: '{Jour}/{Mois}/{Année}',
+                  'aria-label': t('model_template'),
+                  title: t('model_template'),
+                  onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => setAt(i, { template: e.target.value }),
+                })
+              : h('div', { className: `${S.HINT} break-words` }, f.label),
+            h('div', { className: 'flex items-center gap-1' },
               h('div', { className: 'flex-1 min-w-0' }, h('input', {
                 className: S.INPUT_COMPACT,
-                value: f.template,
-                placeholder: '{Jour}/{Mois}/{Année}',
-                'aria-label': t('model_template'),
-                title: t('model_template'),
-                onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => set({ template: e.target.value }),
+                value: f.property,
+                disabled: f.type === 'read' || f.type === 'event',
+                'aria-label': t('model_property'),
+                title: t('model_property'),
+                onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => setAt(i, { property: e.target.value }),
               })),
-              h('button', { type: 'button', onClick: () => p.onChange(p.fields.filter((_, j) => j !== i)), title: t('models_delete'), 'aria-label': t('models_delete'), className: S.ICON_BUTTON_DANGER },
-                h(getHostAPI().icons.X, { size: 12 })))
-          : h('div', { className: 'flex items-baseline gap-2 min-w-0' },
-              h('span', { className: `text-[11px] font-medium truncate shrink-0 max-w-[60%] ${muted ? 'text-text-tertiary' : 'text-text-secondary'}`, title: f.label }, f.label),
-              sample ? h('span', { className: 'text-[11px] text-text-tertiary truncate min-w-0', title: sample }, sample) : null),
-        h('div', { className: 'flex items-center gap-1' },
-          h('div', { className: 'flex-1 min-w-0' }, h('input', {
-            className: S.INPUT_COMPACT,
-            value: f.property,
-            disabled: muted || f.type === 'event',
-            'aria-label': t('model_property'),
-            title: t('model_property'),
-            onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => set({ property: e.target.value }),
-          })),
-          h('div', { className: 'w-28 shrink-0' }, h('select', {
-            className: S.INPUT_COMPACT,
-            value: f.type,
-            'aria-label': t('model_type'),
-            onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => set({ type: e.target.value as DraftFieldType }),
-          }, typesOf(f).map((ty) => h('option', { key: ty, value: ty }, t(`model_type_${ty}`)))))));
-    }),
-    h('button', {
-      type: 'button',
-      onClick: () => p.onChange([...p.fields, { label: '', property: '', type: 'text', template: '' }]),
-      className: 'text-xs text-accent hover:underline',
-    }, t('model_add_composed')));
+              h('div', { className: 'w-28 shrink-0' }, h('select', {
+                className: S.INPUT_COMPACT,
+                value: f.type,
+                'aria-label': t('model_type'),
+                onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => setAt(i, { type: e.target.value as DraftFieldType }),
+              }, typesOf(f).map((ty) => h('option', { key: ty, value: ty }, t(`model_type_${ty}`)))))))
+        : null);
+  };
+  return h('div', { className: 'space-y-1' },
+    p.fields.map((f, i) => (f.type === 'skip' ? null : row(f, i))),
+    h('div', { className: 'flex flex-wrap gap-x-3 gap-y-1 pt-0.5' },
+      off.length
+        ? h('button', { type: 'button', onClick: () => setShowOff(!showOff), 'aria-expanded': showOff, className: 'text-xs text-text-tertiary hover:text-text-secondary hover:underline' }, t('model_skipped', { count: off.length }))
+        : null,
+      h('button', {
+        type: 'button',
+        onClick: () => {
+          p.onChange([...p.fields, { label: '', property: '', type: 'text', template: '' }]);
+          setOpen(p.fields.length);
+        },
+        className: 'text-xs text-accent hover:underline',
+      }, t('model_add_composed'))),
+    showOff
+      ? h('div', { className: 'space-y-0.5' },
+          off.map(({ f, i }) =>
+            h('button', {
+              key: `${f.label}-${i}`,
+              type: 'button',
+              onClick: () => {
+                setAt(i, { type: 'text' });
+                setOpen(i);
+              },
+              onMouseEnter: () => p.onHover(f.label),
+              onMouseLeave: () => p.onHover(null),
+              title: t('model_line_label'),
+              className: 'w-full flex items-center gap-1.5 text-left text-xs text-text-tertiary hover:text-text-primary hover:bg-bg-secondary rounded px-1 py-0.5',
+            },
+              h(api.icons.Plus, { size: 12, className: 'shrink-0' }),
+              h('span', { className: 'truncate' }, f.property || f.label))))
+      : null);
 }
 
 /**
@@ -155,7 +199,7 @@ function NameBuilder(p: { template: string; fields: DraftField[]; onChange: (tem
 }
 
 function SectionBody(p: { draft: FormDraft; section: DraftSection; model: FormModel | null; reading: FormReading | null; tagSets: ZnTagSet[]; onChange: (s: DraftSection) => void; onHover: (label: string | null) => void; onGoTo: (at: ValueAnchor) => void }) {
-  const { h, t } = host();
+  const { React, h, t } = host();
   const { section: s } = p;
   const set = (patch: Partial<DraftSection>) => p.onChange({ ...s, ...patch });
   const others = p.draft.sections.filter((o) => o.id !== s.id && (o.kind === 'block' || o.kind === 'list'));
@@ -163,28 +207,45 @@ function SectionBody(p: { draft: FormDraft; section: DraftSection; model: FormMo
   const openers = s.fields.filter((f) => f.label && f.type !== 'skip' && f.type !== 'checks' && f.template === undefined);
   // Read line by line, a label opens each element; in columns the section may hold one element only.
   const repeats = !p.draft.layout || p.draft.layout === 'columns';
+  const [more, setMore] = React.useState(false);
+  const kindSelect = h('div', { className: 'space-y-1' },
+    h('label', { className: S.LABEL }, t('model_kind')),
+    h('select', { className: S.INPUT, value: s.kind, onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => set({ kind: e.target.value as DraftSectionKind }) },
+      KINDS.map((k) => h('option', { key: k, value: k }, t(`model_kind_${k}`)))));
+  const startSelect = s.kind === 'block' && repeats
+    ? h('div', { className: 'space-y-1' },
+        h('label', { className: S.LABEL }, t('model_starts_with')),
+        h('select', { className: S.INPUT, value: s.startsWith, onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => set({ startsWith: e.target.value }) },
+          p.draft.layout === 'columns' || !s.startsWith ? h('option', { value: '' }, t('model_starts_none')) : null,
+          openers.map((f) => h('option', { key: f.label, value: f.label }, f.label))))
+    : null;
+  const links = (s.kind === 'block' || s.kind === 'list') && others.length
+    ? h('div', { className: 'space-y-1' },
+        h('label', { className: S.LABEL }, t('form_links')),
+        others.map((o) => {
+          const link = s.links.find((l) => l.to === o.id);
+          const setLink = (label: string | null) =>
+            set({ links: label === null ? s.links.filter((l) => l.to !== o.id) : [...s.links.filter((l) => l.to !== o.id), { to: o.id, label }] });
+          return h('div', { key: o.id, className: 'flex items-center gap-2' },
+            h('input', {
+              type: 'checkbox',
+              checked: !!link,
+              'aria-label': o.title,
+              onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => setLink(e.target.checked ? t('model_link_default') : null),
+            }),
+            h('span', { className: 'text-xs text-text-primary truncate flex-1 min-w-0', title: o.title }, o.title),
+            link
+              ? h('div', { className: 'w-32 shrink-0' }, h('input', {
+                  className: S.INPUT_COMPACT,
+                  value: link.label,
+                  'aria-label': t('model_link_label'),
+                  onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => setLink(e.target.value),
+                }))
+              : null);
+        }))
+    : null;
+  // What the section creates first; how it is read stays folded.
   return h('div', { className: 'space-y-3 pt-1' },
-    h('div', { className: 'space-y-1' },
-      h('label', { className: S.LABEL }, t('model_kind')),
-      h('select', { className: S.INPUT, value: s.kind, onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => set({ kind: e.target.value as DraftSectionKind }) },
-        KINDS.map((k) => h('option', { key: k, value: k }, t(`model_kind_${k}`))))),
-    s.kind === 'block' && repeats
-      ? h('div', { className: 'space-y-1' },
-          h('label', { className: S.LABEL }, t('model_starts_with')),
-          h('select', { className: S.INPUT, value: s.startsWith, onChange: (e: ReactTypes.ChangeEvent<HTMLSelectElement>) => set({ startsWith: e.target.value }) },
-            p.draft.layout === 'columns' || !s.startsWith ? h('option', { value: '' }, t('model_starts_none')) : null,
-            openers.map((f) => h('option', { key: f.label, value: f.label }, f.label))))
-      : null,
-    s.kind === 'block' || s.kind === 'list'
-      ? h('div', { className: 'space-y-1' },
-          h('label', { className: S.LABEL }, t('field_tags')),
-          h(TagSetPicker, { value: s.tag || null, tagSets: p.tagSets, allowNone: true, onChange: (tag: string | null) => set({ tag: tag ?? '' }) }))
-      : null,
-    s.kind === 'block'
-      ? h('div', { className: 'space-y-1' },
-          h('label', { className: S.LABEL }, t('model_name')),
-          h(NameBuilder, { template: s.nameTemplate, fields: s.fields, onChange: (nameTemplate: string) => set({ nameTemplate }) }))
-      : null,
     blocks.length && p.model
       ? h('div', { className: 'space-y-0.5' },
           h('label', { className: S.LABEL }, t('model_found', { count: blocks.length })),
@@ -202,6 +263,16 @@ function SectionBody(p: { draft: FormDraft; section: DraftSection; model: FormMo
           }),
           blocks.length > MAX_LISTED ? h('div', { className: `${S.HINT} px-1` }, t('model_found_more', { count: blocks.length - MAX_LISTED })) : null)
       : null,
+    s.kind === 'block'
+      ? h('div', { className: 'space-y-1' },
+          h('label', { className: S.LABEL }, t('model_name')),
+          h(NameBuilder, { template: s.nameTemplate, fields: s.fields, onChange: (nameTemplate: string) => set({ nameTemplate }) }))
+      : null,
+    s.kind === 'block' || s.kind === 'list'
+      ? h('div', { className: 'space-y-1' },
+          h('label', { className: S.LABEL }, t('field_tags')),
+          h(TagSetPicker, { value: s.tag || null, tagSets: p.tagSets, allowNone: true, onChange: (tag: string | null) => set({ tag: tag ?? '' }) }))
+      : null,
     s.kind === 'block' || s.kind === 'document'
       ? h('div', { className: 'space-y-1' },
           h('label', { className: S.LABEL }, t('model_fields')),
@@ -213,31 +284,8 @@ function SectionBody(p: { draft: FormDraft; section: DraftSection; model: FormMo
             onHover: p.onHover,
           }))
       : null,
-    (s.kind === 'block' || s.kind === 'list') && others.length
-      ? h('div', { className: 'space-y-1' },
-          h('label', { className: S.LABEL }, t('form_links')),
-          others.map((o) => {
-            const link = s.links.find((l) => l.to === o.id);
-            const setLink = (label: string | null) =>
-              set({ links: label === null ? s.links.filter((l) => l.to !== o.id) : [...s.links.filter((l) => l.to !== o.id), { to: o.id, label }] });
-            return h('div', { key: o.id, className: 'flex items-center gap-2' },
-              h('input', {
-                type: 'checkbox',
-                checked: !!link,
-                'aria-label': o.title,
-                onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => setLink(e.target.checked ? t('model_link_default') : null),
-              }),
-              h('span', { className: 'text-xs text-text-primary truncate flex-1 min-w-0', title: o.title }, o.title),
-              link
-                ? h('div', { className: 'w-32 shrink-0' }, h('input', {
-                    className: S.INPUT_COMPACT,
-                    value: link.label,
-                    'aria-label': t('model_link_label'),
-                    onChange: (e: ReactTypes.ChangeEvent<HTMLInputElement>) => setLink(e.target.value),
-                  }))
-                : null);
-          }))
-      : null);
+    h('button', { type: 'button', onClick: () => setMore(!more), 'aria-expanded': more, className: 'text-xs text-text-tertiary hover:text-text-secondary hover:underline' }, t('model_more')),
+    more ? h('div', { className: 'space-y-3' }, kindSelect, startSelect, links) : null);
 }
 
 export function FormModelEditor(p: Props) {
@@ -304,6 +352,11 @@ export function FormModelEditor(p: Props) {
     if ('at' in c && c.at) p.onGoTo(c.at);
   };
 
+  // What the model creates: a section giving nothing is not listed (a click on the document brings it).
+  const shown = draft.sections.filter((s) => s.kind !== 'text');
+  const headerKept = draft.header.some((f) => f.type !== 'skip');
+  const nothing = !shown.length && !headerKept;
+
   const textInput = (label: string, value: string, onChange: (v: string) => void, placeholder?: string) =>
     h('div', { className: 'space-y-1' },
       h('label', { className: S.LABEL }, label),
@@ -326,7 +379,8 @@ export function FormModelEditor(p: Props) {
     h('div', { ref: listRef, className: 'flex-1 min-h-0 overflow-y-auto' },
       h('div', { className: `${S.SECTION} px-4 py-3` },
         textInput(t('model_title'), draft.name, (name) => set({ name }))),
-      draft.header.length
+      nothing ? h('div', { className: 'px-4 py-6 text-xs text-text-tertiary text-center' }, t('model_empty_state')) : null,
+      headerKept
         ? h('div', { className: S.SECTION, 'data-section': HEADER },
             header(HEADER, t('model_header'), null, t('model_kind_document')),
             openId === HEADER
@@ -339,7 +393,7 @@ export function FormModelEditor(p: Props) {
                 }))
               : null)
         : null,
-      draft.sections.map((s) =>
+      shown.map((s) =>
         h('div', { key: s.id, className: S.SECTION, 'data-section': s.id },
           header(s.id, s.title, s.kind === 'block' || s.kind === 'list' ? countOf(s) : null, t(`model_kind_${s.kind}`)),
           openId === s.id
