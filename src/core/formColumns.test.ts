@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFormModel } from './formModel.ts';
-import { readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
+import { formMarks, readForm, unreadLines, type FormPageInput, type FormTextItem } from './formReader.ts';
 import { draftFromModel, draftToRaw } from './formDraft.ts';
 import { pdfPageText } from './pageText.ts';
 import { blockDraft } from './formSession.ts';
@@ -256,5 +256,25 @@ describe('repeated blocks of a form in columns', () => {
 
   it('leaves nothing of the blocks unread', () => {
     expect(unreadLines([page(REGISTER)], REGISTER_MODEL)).toEqual([]);
+  });
+});
+
+describe('marks of a form in columns', () => {
+  const pages = [page(REGISTER)];
+  const text = pdfPageText(pages[0].items).text;
+  const marks = formMarks(pages, REGISTER_MODEL, new Set());
+  const of = (role: string, sectionId: string | null) => marks.filter((m) => m.role === role && m.sectionId === sectionId).map((m) => `${text.slice(m.start, m.end)}${m.block === undefined ? '' : `#${m.block}`}${m.opens ? '+' : ''}`);
+
+  it('tells titles, labels and values with their block', () => {
+    expect(marks.filter((m) => m.role === 'title').map((m) => m.text)).toEqual(['Associés', 'Déclaration']);
+    expect(of('label', 'associes')).toEqual(['Nom :#0+', 'Adresse#0', 'Nombre de parts :#0', 'Valeur de chaque#0', 'part :#0', 'Nom :#1+', 'Adresse#1', 'Nombre de parts :#1', 'Valeur de chaque#1', 'part :#1']);
+    expect(of('value', 'associes').filter((v) => v.endsWith('#1'))).toEqual(['Dominique EXEMPLE#1', '12 rue des Tilleuls#1', 'Bâtiment B#1', 'AUTREVILLE#1', '300#1', '10#1']);
+    expect(of('label', null)).toEqual(['Siège :']);
+  });
+
+  it('offers a label on two lines whole, from either of its lines', () => {
+    const bare = normalizeFormModel({ name: 'Registre', layout: 'columns', signature: ['Registre de démonstration'], sections: [{ id: 'associes', title: 'Associés', block: { element: { tag: null, label: null }, fields: [{ label: 'Nom', property: 'Nom' }] } }] }).model!;
+    const unread = formMarks(pages, bare, new Set()).filter((m) => m.role === 'unread');
+    expect(unread.filter((m) => m.text === 'Valeur de chaque' || m.text === 'part :').map((m) => m.label)).toEqual(['Valeur de chaque part', 'Valeur de chaque part', 'Valeur de chaque part', 'Valeur de chaque part']);
   });
 });

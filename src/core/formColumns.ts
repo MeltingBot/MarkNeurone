@@ -9,7 +9,7 @@
 // block: each of its occurrences then starts a new one.
 
 import { BULLET, foldLabel, type FormField, type FormModel } from './formModel.ts';
-import { reported, type FormBlock, type FormPageInput, type FormReading, type FormValue, type UnreadLine } from './formReader.ts';
+import { reported, type FormBlock, type FormMark, type FormPageInput, type FormReading, type FormValue, type UnreadLine } from './formReader.ts';
 import { pageWords, phrasesOf, wordRuns, wordsAnchor, type Phrase, type Word } from './formPositional.ts';
 
 const BAND = 0.1;
@@ -94,6 +94,35 @@ export function unreadColumns(pages: FormPageInput[], model: FormModel, textSect
   return phrases
     .filter((p) => !taken.has(p) && !textSections.has(sectionAt(p) ?? '') && reported(p.text, model))
     .flatMap((p) => wordRuns(p.words, data[p.page - 1]).map(([start, end]) => ({ page: p.page, start, end, text: p.text, sectionId: sectionAt(p) })));
+}
+
+/** Every phrase with what the model makes of it, for the model editor (formReader.formMarks). */
+export function marksColumns(pages: FormPageInput[], model: FormModel, textSections: ReadonlySet<string>): FormMark[] {
+  const { data, phrases, taken, sectionAt, titles, labels, valuesOf, blockOf } = traceColumns(pages, model);
+  const out: FormMark[] = [];
+  const add = (p: Phrase, mark: Omit<FormMark, 'page' | 'start' | 'end' | 'text'>) => {
+    for (const [start, end] of wordRuns(p.words, data[p.page - 1])) out.push({ page: p.page, start, end, text: p.text, ...mark });
+  };
+  for (const [p, id] of titles) add(p, { role: 'title', sectionId: id });
+  for (const [scope, own] of labels) {
+    for (const l of own) {
+      const block = blockOf.get(l);
+      const at = block ? { block: block.index } : {};
+      for (const p of l.phrases) add(p, { role: 'label', sectionId: scope, label: l.text, ...at, ...(l.opens ? { opens: true as const } : {}) });
+      for (const p of valuesOf.get(l) ?? []) add(p, { role: 'value', sectionId: scope, label: l.text, ...at });
+    }
+  }
+  const unread = phrases.filter((p) => !taken.has(p) && !textSections.has(sectionAt(p) ?? '') && reported(p.text, model));
+  const colon = (p: Phrase) => /:\s*$/.test(p.text);
+  const under = (p: Phrase, q: Phrase) => q.page === p.page && Math.abs(q.x0 - p.x0) <= ALIGNED && p.y - q.y > 0 && p.y - q.y <= Math.max(p.size, q.size) * LABEL_LINES;
+  for (const p of unread) {
+    // A label on two lines, the colon at the end of the second: offered whole from either line.
+    const next = colon(p) ? undefined : unread.find((q) => under(p, q) && colon(q));
+    const prev = colon(p) ? unread.find((q) => under(q, p) && !colon(q)) : undefined;
+    const label = next ? `${p.text} ${next.text}` : prev ? `${prev.text} ${p.text}` : null;
+    add(p, { role: 'unread', sectionId: sectionAt(p), ...(label ? { label: label.replace(/\s*:\s*$/, '') } : {}) });
+  }
+  return out.sort((a, b) => a.page - b.page || a.start - b.start);
 }
 
 function traceColumns(pages: FormPageInput[], model: FormModel) {
@@ -200,14 +229,23 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
   const empty = new Set(model.empty.map(foldLabel));
   const reading: FormReading = { document: [], blocks: [] };
   const blocks = new Map<string, FormBlock[]>();
+  /** Block of each label of a section of blocks, those left empty included. */
+  const blockOf = new Map<Label, FormBlock>();
   for (const [scope, own] of labels) {
     const section = sectionOf(scope);
     const inBlocks = !!section?.block && !section.block.free;
     /** The block being read: a label that opens one closes it. */
     let block: FormBlock | null = null;
+    /** Labels read before the block has a value. */
+    let waiting: Label[] = [];
     const ordered = [...own].sort((a, b) => a.page - b.page || b.top - a.top || a.x0 - b.x0);
     for (const label of ordered) {
-      if (label.opens) block = null;
+      if (label.opens) {
+        block = null;
+        waiting = [];
+      }
+      if (block) blockOf.set(label, block);
+      else if (inBlocks) waiting.push(label);
       const parts = (valuesOf.get(label) ?? []).sort(byReading);
       const text = parts.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
       if (!text || empty.has(foldLabel(text)) || /^[xX\s.]+$/.test(text)) continue;
@@ -230,6 +268,8 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
         const list = blocks.get(section!.id) ?? [];
         block = { sectionId: section!.id, index: list.length, anchor: value.anchor, values: [] };
         blocks.set(section!.id, [...list, block]);
+        for (const l of waiting) blockOf.set(l, block);
+        waiting = [];
       }
       block.values.push(value);
     }
@@ -237,5 +277,5 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
   for (const s of model.sections) reading.blocks.push(...(blocks.get(s.id) ?? []));
   // Read: titles, labels, and what lies right of or under them.
   const taken = new Set<Phrase>([...titles.keys(), ...used, ...[...valuesOf.values()].flat()]);
-  return { reading, data, phrases, taken, sectionAt };
+  return { reading, data, phrases, taken, sectionAt, titles, labels, valuesOf, blockOf };
 }

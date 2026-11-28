@@ -11,7 +11,7 @@
 import { pdfPageText, type PdfTextItem } from './pageText.ts';
 import { BULLET, fillTemplate, foldLabel, type FormField, type FormModel, type FormSection } from './formModel.ts';
 import { readFields, readPositional } from './formPositional.ts';
-import { readColumns, unreadColumns } from './formColumns.ts';
+import { marksColumns, readColumns, unreadColumns } from './formColumns.ts';
 
 export interface FormTextItem extends PdfTextItem {
   width?: number;
@@ -512,6 +512,59 @@ export interface UnreadLine extends ValueAnchor {
   label?: string;
 }
 
+/**
+ * A text of the document with what the model makes of it, for the model
+ * editor: the page shows the sections and blocks it finds, and any text can
+ * be clicked to say what it is.
+ */
+export interface FormMark extends ValueAnchor {
+  /** The whole line (or phrase) it belongs to. */
+  text: string;
+  role: 'title' | 'label' | 'value' | 'unread';
+  /** Section it lies in; null before the first title. */
+  sectionId: string | null;
+  /** Rank of its block in the section, for a label or a value read in one. */
+  block?: number;
+  /** Label as printed: the mark's own, the one a value answers, or the one offered for an unread text. */
+  label?: string;
+  /** A label that opens a block. */
+  opens?: true;
+}
+
+/**
+ * Every text of the document the model reads, and those it does not (as
+ * `unreadLines` reports them). For forms read line by line or in columns;
+ * positional forms and PDF form fields give none.
+ */
+export function formMarks(pages: FormPageInput[], model: FormModel, textSections?: ReadonlySet<string>): FormMark[] {
+  const quiet = textSections ?? new Set(model.sections.filter((s) => !s.block || s.block.free).map((s) => s.id));
+  if (model.layout === 'columns') return marksColumns(pages, model, quiet);
+  if (model.layout) return [];
+  const { lines, data, taken, sectionOfLine, marks } = traceByLines(pages, model);
+  const out: FormMark[] = [];
+  for (const m of marks) {
+    const range = spanRange(m.span, data[m.span.line.page - 1]);
+    if (!range) continue;
+    out.push({
+      page: m.span.line.page,
+      start: range[0],
+      end: range[1],
+      text: m.span.line.text,
+      role: m.role,
+      sectionId: m.sectionId,
+      ...(m.block ? { block: m.block.index } : {}),
+      ...(m.label ? { label: m.label } : {}),
+      ...(m.opens ? { opens: true as const } : {}),
+    });
+  }
+  for (const l of lines) {
+    if (taken.has(l) || quiet.has(sectionOfLine.get(l) ?? '') || !l.text.trim() || !reported(l.text, model)) continue;
+    const label = headColumn(l);
+    for (const r of lineRanges(l, data[l.page - 1])) out.push({ page: l.page, start: r[0], end: r[1], text: l.text, role: 'unread', sectionId: sectionOfLine.get(l) ?? null, ...(label ? { label } : {}) });
+  }
+  return out.sort((a, b) => a.page - b.page || a.start - b.start);
+}
+
 /** Whether a text the model does not read is reported: not a signature text, nor a beginning the model ignores. */
 export function reported(text: string, model: FormModel): boolean {
   const t = foldLabel(text);
@@ -539,8 +592,25 @@ function lineRanges(line: Line, data: PageData): [number, number][] {
   return runs;
 }
 
-function traceByLines(pages: FormPageInput[], model: FormModel): { reading: FormReading; lines: Line[]; data: PageData[]; taken: Set<Line>; sectionOfLine: Map<Line, string> } {
+/** A part of a line with what the reader took it for. */
+interface RawMark {
+  span: Span;
+  role: 'title' | 'label' | 'value';
+  sectionId: string | null;
+  block: FormBlock | null;
+  label?: string;
+  opens?: boolean;
+}
+
+/** The label's part of a line: all of it, or what comes before its value. */
+function labelSpan(hit: LabelHit, line: Line): Span {
+  const end = hit.column ? line.pieces[hit.column].at : hit.inline ? hit.inline.from : line.to;
+  return { line, from: line.from, to: line.from + line.raw.slice(line.from, end).trimEnd().length };
+}
+
+function traceByLines(pages: FormPageInput[], model: FormModel): { reading: FormReading; lines: Line[]; data: PageData[]; taken: Set<Line>; sectionOfLine: Map<Line, string>; marks: RawMark[] } {
   const { data, lines } = buildPages(pages);
+  const marks: RawMark[] = [];
   /** Lines read as a title, a label or a value, or left to free text. */
   const taken = new Set<Line>();
   const sectionOfLine = new Map<Line, string>();
@@ -621,6 +691,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
     const value = pending;
     pending = null;
     for (const span of value.spans) taken.add(span.line);
+    for (const span of value.spans) marks.push({ span, role: 'value', sectionId: section?.id ?? null, block, label: value.label });
     const text = value.spans.map((s) => s.line.raw.slice(s.from, s.to).trim()).join(' ').replace(/\s+/g, ' ').trim();
     if (isEmpty(text)) return;
     const at = anchorOf(value.spans, data);
@@ -650,6 +721,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
   const closeBlock = () => {
     closeValue();
     for (const span of freeSpans ?? []) taken.add(span.line);
+    for (const span of freeSpans ?? []) marks.push({ span, role: 'value', sectionId: section?.id ?? null, block });
     if (block && freeSpans) {
       const text = freeSpans.map((s) => s.line.raw.slice(s.from, s.to).trim()).join(' ').replace(/\s+/g, ' ').trim();
       const at = anchorOf(freeSpans, data);
@@ -673,6 +745,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
     if (known) {
       taken.add(line);
       closeBlock();
+      marks.push({ span: { line, from: line.from, to: titleOf(line)!.end }, role: 'title', sectionId: known.id, block: null });
       section = known;
       afterLabel = false;
       // A text section kept whole: its text is a value of the document.
@@ -693,6 +766,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       if (hit) {
         taken.add(line);
         closeValue();
+        marks.push({ span: labelSpan(hit, line), role: 'label', sectionId: section?.id ?? null, block: null, label: hit.label });
         if (hit.field?.labelIsValue) labelAsValue(hit, line, true);
         else pending = docValue(hit, line);
       } else if (pending && !pending.spans.length) pending.spans.push(whole(line));
@@ -706,6 +780,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       if (hit) {
         taken.add(line);
         closeBlock();
+        marks.push({ span: labelSpan(hit, line), role: 'label', sectionId: section?.id ?? null, block: null, label: hit.label });
         afterLabel = false;
         pending = docValue(hit, line);
         continue;
@@ -750,6 +825,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       taken.add(line);
       if (hit.opensBlock || !block) openBlock(line);
       else closeValue();
+      marks.push({ span: labelSpan(hit, line), role: 'label', sectionId: section!.id, block, label: hit.label, opens: hit.opensBlock });
       if (hit.field?.labelIsValue) labelAsValue(hit, line);
       else pending = { label: hit.label, field: hit.field, unknown: false, spans: hit.inline ? [hit.inline] : [], ...(hit.column ? { column: line.pieces[hit.column].x } : {}) };
       continue;
@@ -763,6 +839,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       closeValue();
       if (block) {
         taken.add(line);
+        marks.push({ span: whole(line), role: 'label', sectionId: section!.id, block, label: line.text });
         pending = { label: line.text, field: null, unknown: true, spans: [] };
       }
       continue;
@@ -772,7 +849,9 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       closeValue();
       if (block) {
         taken.add(line);
-        pending = { label: line.raw.slice(0, line.pieces[column].at).trim(), field: null, unknown: true, spans: [columnValue(line, column)], column: line.pieces[column].x };
+        const label = line.raw.slice(0, line.pieces[column].at).trim();
+        marks.push({ span: { line, from: line.from, to: line.from + label.length }, role: 'label', sectionId: section!.id, block, label });
+        pending = { label, field: null, unknown: true, spans: [columnValue(line, column)], column: line.pieces[column].x };
       }
       continue;
     }
@@ -783,7 +862,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
     if (pending) pending.spans.push(whole(line));
   }
   closeBlock();
-  return { reading, lines, data, taken, sectionOfLine };
+  return { reading, lines, data, taken, sectionOfLine, marks };
 }
 
 /**
