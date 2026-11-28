@@ -82,7 +82,9 @@ Si un cadre englobe deux éléments ou en coupe un en deux, tracez un nouveau ca
 
 Un cadre peut être tracé avant le premier titre du document, ou dans un document qui n'a aucun titre : l'éditeur crée alors une rubrique « Début du document », qui va de la première ligne au premier titre.
 
-Lorsque le cadre ne contient aucun libellé reconnu, l'éditeur le relit dans l'autre disposition (libellés à gauche des valeurs au lieu de libellés au-dessus, ou l'inverse) et garde celle qui convient. Si rien n'est trouvé, un message l'indique et le modèle n'est pas modifié.
+Lorsque le premier cadre ne contient aucun libellé reconnu dans un document lu ligne par ligne, l'éditeur le relit en colonnes (libellés à gauche des valeurs) et garde cette lecture si elle convient. Si rien n'est trouvé, un message l'indique, le modèle n'est pas modifié et l'outil d'encadrement reste actif.
+
+Une sélection de texte qui couvre plusieurs textes vaut un cadre tracé autour d'eux.
 
 ### Surligner ce qui compte
 

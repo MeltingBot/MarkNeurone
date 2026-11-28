@@ -1561,9 +1561,18 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     }
     // While a model is built, a selected text is an example given to the model, not a highlight.
     if (modelDraft) {
-      const range = result.passage.textRange;
-      const hit = range ? modelTextIn(result.passage.page, range[0], range[1]) : null;
-      if (hit) openModelMenu(hit, e.clientX, e.clientY);
+      const { page, textRange: range } = result.passage;
+      // The selection has said what it had to: left on the page, it would open the menu again at each click.
+      selection.removeAllRanges();
+      if (!range) return;
+      const within = modelTexts().filter(({ mark: m }) => m.page === page && m.start < range[1] && range[0] < m.end);
+      const told = new Set(within.map(({ mark: m }) => `${m.sectionId}|${m.role === 'title' ? `title:${m.text}` : (m.label ?? m.answers ?? m.text)}`));
+      // Over several texts, the selection describes a zone like a frame drawn around them.
+      if (told.size > 1) describeElement(page, (m) => m.start < range[1] && range[0] < m.end);
+      else {
+        const hit = within.find((h) => h.mark.role === 'value') ?? within[0];
+        if (hit) openModelMenu(hit, e.clientX, e.clientY);
+      }
       return;
     }
     dropWaitingDraft();
@@ -2328,49 +2337,61 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       ) ?? null
     );
   };
-  /** In a selection: a value rather than its label, when the selection holds both. */
-  const modelTextIn = (page: number, start: number, end: number): ModelText | null => {
-    const within = modelTexts().filter(({ mark: m }) => m.page === page && m.start < end && start < m.end);
-    return within.find((h) => h.mark.role === 'value') ?? within[0] ?? null;
-  };
-  /** A zone drawn around one element of the document, in page CSS pixels. */
-  const frameElement = (pageNumber: number, rect: Rect) => {
+  /** Texts of a page with where they are drawn, in reading order: rows from the top, each from the left. */
+  const placedOnPage = (pageNumber: number, marks: FormMark[]): { mark: FormMark; box: Rect }[] => {
     const layer = root?.querySelector(`.mn-page[data-page-number="${pageNumber}"] .textLayer`) as HTMLElement | null;
-    if (!modelDraft || !layer) return;
-    /** The texts of the zone, in reading order: rows from the top, each from the left. */
-    const within = (marks: FormMark[]) =>
-      marks
-        .filter((mark) => mark.page === pageNumber)
-        .flatMap((mark) => {
-          const box = rangeBoxes(layer, mark.start, mark.end)[0];
-          if (!box) return [];
-          const x = (box.left + box.right) / 2;
-          const y = (box.top + box.bottom) / 2;
-          return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom ? [{ mark, box }] : [];
-        })
-        .sort((a, b) => (Math.abs(a.box.top - b.box.top) > (a.box.bottom - a.box.top) / 2 ? a.box.top - b.box.top : a.box.left - b.box.left))
-        .map((i) => i.mark);
+    if (!layer) return [];
+    return marks
+      .filter((mark) => mark.page === pageNumber)
+      .flatMap((mark) => {
+        const box = rangeBoxes(layer, mark.start, mark.end)[0];
+        return box ? [{ mark, box }] : [];
+      })
+      .sort((a, b) => (Math.abs(a.box.top - b.box.top) > (a.box.bottom - a.box.top) / 2 ? a.box.top - b.box.top : a.box.left - b.box.left));
+  };
+
+  /**
+   * One element of the document described by the texts it holds: a zone
+   * drawn around it, or a selection running over several texts. `inZone`
+   * tells the texts of the zone among those of the page.
+   */
+  const describeElement = (pageNumber: number, inZone: (mark: FormMark, box: Rect) => boolean) => {
+    if (!modelDraft) return;
+    const within = (marks: FormMark[]) => placedOnPage(pageNumber, marks).filter((x) => inZone(x.mark, x.box)).map((x) => x.mark);
+    const nothingYet = !modelDraft.sections.some((s) => s.kind !== 'text') && !modelDraft.header.some((f) => f.type !== 'skip');
     let next = applyZone(modelDraft, modelDetected ?? modelDraft, within(modelTexts().map((x) => x.mark)));
-    if (next === modelDraft && modelDetected) {
-      // Nothing told a label in the zone: the document may be laid out the other way (labels left of
-      // their values, or above them). The zone is read again that way, and the model follows.
-      const other: FormDraft = { ...modelDraft, layout: modelDraft.layout === 'columns' ? undefined : 'columns' };
+    if (next === modelDraft && modelDetected && !modelDraft.layout && nothingYet) {
+      // Nothing told a label in the zone, read line by line: the document may have its labels left of
+      // their values. The zone is read again in columns, and the model follows. Only before anything
+      // is described, and never back from columns, which the first reading chose on firm grounds: a
+      // zone on a title page must not change how the rest of the document is read.
+      const other: FormDraft = { ...modelDraft, layout: 'columns' };
       const model = readableModel(other);
       const again = model ? applyZone(other, modelDetected, within(marksOfForm(formPages, model, new Set()).filter((m) => m.role === 'unread'))) : other;
       if (again !== other) {
         next = again;
         // What the first reading understood was told the other way: its titles stay, its labels do not.
-        setModelDetected({ ...modelDetected, layout: again.layout, header: [], sections: modelDetected.sections.map((s) => ({ ...s, fields: [], startsWith: '' })) });
+        setModelDetected({ ...modelDetected, layout: 'columns', header: [], sections: modelDetected.sections.map((s) => ({ ...s, fields: [], startsWith: '' })) });
       }
     }
     if (next === modelDraft) {
       api.toast.warning(t('model_zone_nothing'));
+      // Nothing described yet: the next drag frames again, it does not select text.
+      if (modelDetected && nothingYet) setZoneMode('text');
       return;
     }
     setModelDraft(next);
     const changed = next.sections.find((s, i) => s !== modelDraft.sections[i]);
     if (changed) setEditorFocus((f) => ({ sectionId: changed.id, n: (f?.n ?? 0) + 1 }));
   };
+
+  /** A zone drawn around one element of the document, in page CSS pixels. */
+  const frameElement = (pageNumber: number, rect: Rect) =>
+    describeElement(pageNumber, (_, box) => {
+      const x = (box.left + box.right) / 2;
+      const y = (box.top + box.bottom) / 2;
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    });
 
   /** The menu of a text of the document, for the model being built. False when nothing can be said of it. */
   const openModelMenu = ({ mark, example }: ModelText, x: number, y: number): boolean => {
@@ -2387,7 +2408,9 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     const focus = (sectionId: string) => setEditorFocus((f) => ({ sectionId, n: (f?.n ?? 0) + 1 }));
     const examples = example && modelDetected ? exampleActions(mark, modelDraft) : [];
     // A text nothing read may also be a title the first reading missed.
-    const actions: MarkAction[] = example ? (mark.role === 'unread' ? ['title'] : []) : markActions(mark, modelDraft);
+    const all: MarkAction[] = example ? (mark.role === 'unread' ? ['title'] : []) : markActions(mark, modelDraft);
+    // "Do not report" only for a text that is reported.
+    const actions = all.filter((action) => action !== 'ignore' || unreadMarks.includes(mark));
     // The page answers the click: the editor shows the section of a text the model keeps.
     if (!example && mark.role !== 'unread') focus(sectionOf(modelDraft));
     if (!examples.length && !actions.length) return false;
