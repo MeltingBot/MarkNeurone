@@ -366,16 +366,20 @@ function draftColumns(pages: FormPageInput[], name: string): FormDraft | null {
   };
 }
 
+/** Read text by text (lines or columns): forms with boxes and PDF form fields are read from their positions and fields. */
+const textRead = (d: FormDraft) => !d.layout || d.layout === 'columns';
+
 /** The draft as an importable model (the JSON format of the documentation). */
 export function draftToRaw(d: FormDraft): Record<string, unknown> {
-  // In columns, values are bounded by the labels the model knows only: a label
-  // not kept stays known, read and not offered, or its text and its value
-  // would be taken for the rest of the value beside them.
-  const bounds = (f: DraftField) => d.layout === 'columns' && f.type === 'skip' && f.template === undefined && !!f.label.trim();
+  // Read text by text, a label not kept stays in the model, offered unchecked:
+  // the user sees what else the form holds and takes it or not. In columns it
+  // also bounds the values beside it, which otherwise would run into its text.
+  const bounds = (f: DraftField) => textRead(d) && f.type === 'skip' && f.template === undefined && !!f.label.trim();
   const used = (f: DraftField) => f.type === 'read' || bounds(f) || (f.type !== 'skip' && !!f.property.trim() && (!f.template || !!f.template.trim()));
   const labelOf = (f: DraftField) => (f.aliases?.length ? [f.label, ...f.aliases] : f.label);
   const field = (f: DraftField, eventName?: string): Record<string, unknown> => {
-    if (f.type === 'read' || f.type === 'skip') return { label: labelOf(f), offer: false };
+    if (f.type === 'read') return { label: labelOf(f), offer: false };
+    if (f.type === 'skip') return { label: labelOf(f), property: f.property.trim() || propertyOf(f.label), checked: false };
     if (f.type === 'checks') return { ...(f.label ? { label: labelOf(f) } : {}), property: f.property.trim(), checks: true };
     if (f.template !== undefined) return { property: f.property.trim(), value: f.template.trim(), ...(f.type === 'date' || f.type === 'number' || f.type === 'boolean' ? { type: f.type } : {}) };
     return f.type === 'event'
@@ -402,7 +406,7 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
           ...base,
           block: {
             // The opening label with its other wordings ("Président", "Gérant").
-            startsWith: s.fields.find((f) => f.label === s.startsWith && f.type !== 'skip')?.aliases?.length ? labelOf(s.fields.find((f) => f.label === s.startsWith)!) : s.startsWith,
+            startsWith: s.fields.find((f) => f.label === s.startsWith)?.aliases?.length ? labelOf(s.fields.find((f) => f.label === s.startsWith)!) : s.startsWith,
             element: { tag: s.tag.trim() || null, label: s.nameTemplate.trim() || null },
             fields: s.fields.filter(used).map((f) => field(f, first ? `{${first}}` : undefined)),
             links,
@@ -422,12 +426,14 @@ export function draftFromModel(m: FormModel): FormDraft {
     ...m.documentFields.flatMap((f) => [f.value ?? '', f.event ?? '']),
     ...m.sections.flatMap((s) => (s.block ? [s.block.element.label ?? '', ...s.block.links.map((l) => l.label), ...s.block.fields.flatMap((f) => [f.value ?? '', f.event ?? ''])] : [])),
   ].flatMap(nameFields).map(foldLabel);
-  const boundOnly = (f: FormModel['documentFields'][number]) => m.layout === 'columns' && f.offer === false && !f.labels.some((l) => templates.includes(foldLabel(l)));
+  // Nor does a label that opens blocks ("Président", "Gérant"): it is read for that.
+  const openers = new Set(m.sections.flatMap((s) => s.block?.startsWith ?? []).map(foldLabel));
+  const boundOnly = (f: FormModel['documentFields'][number]) => m.layout === 'columns' && f.offer === false && !f.labels.some((l) => templates.includes(foldLabel(l)) || openers.has(foldLabel(l)));
   const fieldOf = (f: FormModel['documentFields'][number]): DraftField => ({
     label: f.labels[0],
     ...(f.labels.length > 1 ? { aliases: f.labels.slice(1) } : {}),
     property: f.property ?? f.labels[0],
-    type: boundOnly(f) ? 'skip' : f.offer === false ? 'read' : f.checks ? 'checks' : f.event ? 'event' : (f.type ?? 'text'),
+    type: boundOnly(f) || f.unchecked ? 'skip' : f.offer === false ? 'read' : f.checks ? 'checks' : f.event ? 'event' : (f.type ?? 'text'),
     ...(f.value ? { template: f.value } : {}),
     ...(f.labelIsValue ? { labelIsValue: true as const } : {}),
     ...(f.addTo ? { addTo: f.addTo } : {}),
@@ -803,7 +809,8 @@ const sameText = (a: string, b: string) => foldLabel(a) === foldLabel(b);
 /** Texts taken from the document still in what the model would export. */
 export function pageTexts(d: FormDraft): PageText[] {
   // In columns, the labels not kept are exported too (they bound the values).
-  const used = (f: DraftField) => f.type !== 'skip' || d.layout === 'columns';
+  // Read text by text, the labels not kept are exported too (offered unchecked).
+  const used = (f: DraftField) => f.type !== 'skip' || textRead(d);
   return (d.fromPage ?? []).filter((p) => {
     if (p.kind === 'signature') return d.signature.some((s) => sameText(s, p.text));
     if (p.kind === 'ignore') return (d.ignore ?? []).some((s) => sameText(s, p.text));

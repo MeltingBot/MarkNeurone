@@ -28,6 +28,8 @@ export interface FormField {
   labelIsValue?: true;
   /** A field of the document: its value goes to the block of this section instead (the person a sheet describes). */
   addTo?: string;
+  /** Offered unchecked: a label of the form the user did not keep, shown for them to take or leave. */
+  unchecked?: true;
 }
 
 export interface FormBlockDef {
@@ -136,8 +138,10 @@ function field(raw: unknown, section: string | undefined, dropped: ModelIssue[])
   const type = TYPES.find((t) => t === f.type);
   const labelIsValue = f.labelIsValue === true && !!property && !value && !checks;
   const addTo = text(f.addTo);
+  const unchecked = f.checked === false && !!property && !offer;
   return {
     ...(addTo ? { addTo } : {}),
+    ...(unchecked ? { unchecked: true as const } : {}),
     labels,
     ...(property ? { property } : {}),
     ...(event ? { event } : {}),

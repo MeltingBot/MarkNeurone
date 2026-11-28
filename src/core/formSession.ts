@@ -101,7 +101,8 @@ function row(v: FormValue, i: number, valueOf: (label: string) => string | undef
     text: v.text,
     anchor: v.anchor,
     type: unreadable ? 'text' : type,
-    checked: !unreadable && !saysNo,
+    // A label the user did not keep waits for them, as one absent from the model.
+    checked: !unreadable && !saysNo && !f.unchecked,
     ...(unreadable ? { unreadable: true as const } : {}),
   };
 }

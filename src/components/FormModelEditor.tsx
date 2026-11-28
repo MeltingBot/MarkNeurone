@@ -353,7 +353,8 @@ export function FormModelEditor(p: Props) {
   };
 
   // What the model creates: a section giving nothing is not listed (a click on the document brings it).
-  const shown = draft.sections.filter((s) => s.kind !== 'text');
+  // A section of text whose text goes to a property of the document gives something: listed.
+  const shown = draft.sections.filter((s) => s.kind !== 'text' || !!s.textProperty);
   const headerKept = draft.header.some((f) => f.type !== 'skip');
   const nothing = !shown.length && !headerKept;
 

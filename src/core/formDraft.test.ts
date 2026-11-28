@@ -147,7 +147,8 @@ describe('lines of the page qualified in the editor', () => {
   it('adds a label before the first title to the fields of the document', () => {
     const d = applyLineAction(base, { text: 'Service : Brigade fictive', sectionId: null }, 'label');
     expect(d.header.map((f) => f.label)).toEqual(['Référence', 'Service']);
-    expect(reread(d).documentFields.map((f) => f.labels[0])).toEqual(['Référence', 'Service']);
+    // Profession, listed unused, is offered unchecked.
+    expect(reread(d).documentFields.map((f) => `${f.labels[0]}${f.unchecked ? ' (décoché)' : ''}`)).toEqual(['Référence', 'Service', 'Profession (décoché)']);
   });
 
   it('takes the label the reader told from its value', () => {
@@ -186,7 +187,7 @@ describe('lines of the page qualified in the editor', () => {
   it('reads the document with a draft that has neither name nor signature yet, not saved as such', () => {
     const bare = { ...base, name: '', signature: [] };
     expect(normalizeFormModel(draftToRaw(bare)).model).toBeNull();
-    expect(readableModel(bare)?.documentFields.map((f) => f.labels[0])).toEqual(['Référence']);
+    expect(readableModel(bare)?.documentFields.filter((f) => !f.unchecked).map((f) => f.labels[0])).toEqual(['Référence']);
   });
 
   it('lists the texts taken from the document that the model would export, each removable', () => {
@@ -214,19 +215,22 @@ describe('lines of the page qualified in the editor', () => {
     };
     const fresh = withDocumentTexts(detected, detected);
     expect(pageTexts(fresh).map((p) => `${p.kind}:${p.text}`)).toEqual([
-      'signature:Fiche', 'empty:Non renseigné', 'title:Personnes', 'title:Récit', 'label:Référence', 'label:Tél : 06 12 34 56 78',
+      'signature:Fiche', 'empty:Non renseigné', 'title:Personnes', 'title:Récit', 'label:Référence', 'label:Tél : 06 12 34 56 78', 'label:Profession',
     ]);
-    // Profession is unused: not exported, so not listed until turned on.
+    // Profession was already the model's: not listed again.
     const changed = withDocumentTexts(detected, detected, base);
     expect(pageTexts(changed).map((p) => `${p.kind}:${p.text}`)).toEqual(['empty:Non renseigné', 'label:Tél : 06 12 34 56 78']);
     expect(withDocumentTexts(base, base, base)).toBe(base);
   });
 
-  it('no longer lists a text the user changed or turned off', () => {
+  it('no longer lists a text the user changed, still lists one turned off (it stays in the model, offered unchecked)', () => {
     let d = applyLineAction(base, { text: 'Édité le 06/02/2026', sectionId: null }, 'ignore');
     d = applyLineAction(d, { text: 'Service', sectionId: null }, 'label');
     d = { ...d, ignore: ['Édité'], header: d.header.map((f) => (f.label === 'Service' ? { ...f, type: 'skip' as const } : f)) };
-    expect(pageTexts(d)).toEqual([]);
+    expect(pageTexts(d)).toEqual([{ kind: 'label', text: 'Service' }]);
+    expect(pageTexts(withoutPageText(d, pageTexts(d)[0]))).toEqual([]);
+    // A form read from its positions does not export what is turned off.
+    expect(pageTexts({ ...d, layout: 'positional' })).toEqual([]);
   });
 
   it('keeps the beginnings to ignore in the model, once', () => {
@@ -320,7 +324,8 @@ describe('a model built from examples', () => {
     expect(blank.sections.map((s) => `${s.kind}:${s.startsWith}:${s.nameTemplate}`)).toEqual(['text::', 'text::']);
     expect([...blank.header, ...blank.sections.flatMap((s) => s.fields)].every((f) => f.type === 'skip')).toBe(true);
     const model = readableModel(blank)!;
-    expect(model.documentFields).toEqual([]);
+    // Nothing is checked: what the form holds is offered unchecked only.
+    expect(model.documentFields.every((f) => f.unchecked)).toBe(true);
     expect(model.sections.every((s) => !s.block)).toBe(true);
     expect(blank.empty).toEqual(['Non renseigné']);
   });
@@ -339,7 +344,7 @@ describe('a model built from examples', () => {
     expect(d.sections[0].fields.map((f) => f.type)).toEqual(['skip', 'skip', 'text']);
     const named = applyExample(d, detected, mark('faits', 'Qualification'), 'addName');
     expect(named.sections[0].nameTemplate).toBe('{Commune} {Qualification}');
-    expect(readableModel(named)!.sections[0].block?.fields.map((f) => f.labels[0])).toEqual(['Qualification', 'Commune']);
+    expect(readableModel(named)!.sections[0].block?.fields.map((f) => `${f.labels[0]}${f.unchecked ? ' (décoché)' : ''}`)).toEqual(['Qualification', 'Période (décoché)', 'Commune']);
   });
 
   it('keeps a property with the type the first reading gave it', () => {

@@ -320,7 +320,8 @@ describe('labels of a form in columns that are not kept', () => {
     const model = readableModel(off)!;
     const r = readForm([page(REGISTER)], model);
     expect(r.blocks[0].values.find((v) => v.label === 'Adresse')?.text).toBe('12 rue des Tilleuls Bâtiment B VILLEFICTIVE');
-    expect(blockDraft(r.blocks[0], model).rows.map((row) => row.key)).toEqual(['Nom', 'Adresse', 'Valeur']);
+    // Offered, unchecked: the user takes it or leaves it.
+    expect(blockDraft(r.blocks[0], model).rows.map((row) => `${row.key}:${row.checked}`)).toEqual(['Nom:true', 'Adresse:true', 'Parts:false', 'Valeur:true']);
     // Back in the editor, the label is still not kept.
     expect(draftFromModel(model).sections[0].fields.find((f) => f.label === 'Nombre de parts')?.type).toBe('skip');
   });
@@ -394,5 +395,30 @@ describe('a label and its value written one after the other in two fonts', () =>
   it('leave a sentence with one word in another font whole', () => {
     const sentence: Item[] = [['Le présent', 40, 790, 'V'], ['registre', 92, 790, 'T', 11], ['est tenu à jour', 134, 790, 'V']];
     expect(formMarks([page(sentence)], model, new Set())).toHaveLength(1);
+  });
+});
+
+describe('review fixes', () => {
+  it('reads labels side by side whose baselines differ by a hair in their order on the row', () => {
+    // "Nom :" opens a block; "Prénom :" beside it sits 0.4 higher.
+    const rows: Item[] = [
+      ['Registre de démonstration', 40, 820, 'T', 14],
+      ['Associés', 40, 800, 'T', 14],
+      ['Nom :', 40, 780, 'L'], ['DUPONT', 120, 780, 'V'], ['Prénom :', 300, 780.4, 'L'], ['Jean', 380, 780.4, 'V'],
+      ['Nom :', 40, 760, 'L'], ['MARTIN', 120, 760, 'V'], ['Prénom :', 300, 760.4, 'L'], ['Luc', 380, 760.4, 'V'],
+    ];
+    const model = normalizeFormModel({ name: 'Registre', layout: 'columns', signature: ['Registre de démonstration'], sections: [{ id: 'associes', title: 'Associés', block: { startsWith: 'Nom', element: { tag: null, label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }, { label: 'Prénom', property: 'Prénom' }] } }] }).model!;
+    expect(readForm([page(rows)], model).blocks.map((b) => b.values.map((v) => v.text).join(' '))).toEqual(['DUPONT Jean', 'MARTIN Luc']);
+  });
+
+  it('keeps every wording of the label that opens blocks through the editor', () => {
+    const model = normalizeFormModel({
+      name: 'Extrait', layout: 'columns', signature: ['Extrait'],
+      sections: [{ id: 'dirigeants', title: 'Dirigeants', block: { startsWith: ['Président', 'Gérant'], element: { tag: null, label: '{Nom}' }, fields: [{ label: ['Président', 'Gérant'], offer: false }, { label: 'Nom', property: 'Nom' }] } }],
+    }).model!;
+    const again = normalizeFormModel(draftToRaw(draftFromModel(model))).model!;
+    expect(again.sections[0].block?.startsWith).toEqual(['Président', 'Gérant']);
+    // Still read for opening blocks, not offered.
+    expect(again.sections[0].block?.fields[0]).toMatchObject({ labels: ['Président', 'Gérant'], offer: false });
   });
 });

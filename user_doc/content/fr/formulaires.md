@@ -81,6 +81,8 @@ Un modèle se fait à partir d'un document que vous avez lu et surligné comme d
 
 Le modèle reprend vos choix : le tag de l'élément, le nom et le type de chaque propriété, et l'élément auquel vous l'avez rattachée. Une information écrite ailleurs dans le document (un numéro sur la page de garde, rattaché à la société décrite plus loin) ira à cet élément dans les documents suivants. Il retient l'information (le libellé « Adresse » du formulaire), pas le texte surligné : les documents suivants du même type seront lus de la même façon.
 
+Les informations du formulaire que vous n'avez pas surlignées restent dans le modèle : sur les documents suivants, elles sont proposées décochées dans la fiche de chaque élément, sous le nom de leur libellé. Elles n'entrent dans le graphe que si vous les cochez. Une information vide sur l'exemplaire ne peut pas être surlignée ni reconnue : choisissez de préférence un exemplaire bien rempli.
+
 Pour chaque surlignage, l'éditeur cherche le libellé auquel le texte répond : celui placé au-dessus, ou à sa gauche sur la même rangée. Un surlignage qui ne répond à aucun libellé (une phrase dans un texte libre) n'entre pas dans le modèle, et un message en donne le nombre. Si aucun surlignage ne répond à un libellé, le modèle n'est pas créé.
 
 Le bouton est grisé tant que le document n'a aucun surlignage. Pour un formulaire à cases ou un PDF à champs, dont les valeurs ne se surlignent pas de cette façon, il est remplacé par « Créer depuis ce document », qui propose un premier modèle complet à régler dans le panneau.
@@ -278,6 +280,7 @@ Exemple :
 | `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF. `"columns"` pour une fiche en colonnes : chaque libellé à gauche de sa valeur, sur une ou deux lignes, ou en tête de colonne au-dessus ; un bloc par rubrique, ou un bloc par occurrence de `block.startsWith` |
 | `fields[].addTo` | Sur un champ du document : sa valeur va à l'élément d'une rubrique en blocs, désignée par son `id`, et non à l'élément qui porte le document. Pour une fiche qui décrit une personne ou un véhicule dont les informations sont réparties entre plusieurs rubriques. La valeur rejoint le dernier bloc de cette rubrique placé avant elle dans le document, sinon le premier. Une rubrique de texte avec `property` accepte aussi `addTo` |
 | `fields[].offer` | `false` : le champ est lu, pour le nom ou un champ composé, mais pas proposé |
+| `fields[].checked` | `false` : la valeur est proposée décochée dans la fiche, à prendre ou à laisser. Les informations non reprises d'un modèle fait depuis l'éditeur sont exportées ainsi |
 | `fields[].value` | Champ composé d'autres champs, nommé par `property` : `"{Jour}/{Mois}/{Année}"` |
 | `fields[].checks` | `true` : formulaire à cases, les options cochées de la rubrique, nommées par `property` |
 | `fields[].labelIsValue` | `true` : le libellé imprimé est la valeur. Pour une qualité écrite seule sur sa ligne, qui ouvre un bloc (« Président », « Gérant ») : le champ liste les qualités possibles, que `block.startsWith` reprend |

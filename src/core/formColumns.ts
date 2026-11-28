@@ -280,7 +280,10 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
     let block: FormBlock | null = null;
     /** Labels read before the block has a value. */
     let waiting: Label[] = [];
-    const ordered = [...own].sort((a, b) => a.page - b.page || b.top - a.top || a.x0 - b.x0);
+    // Reading order by rows: labels side by side differ by a hair in height, and the
+    // label that opens a block must come before the others of its row.
+    const sameRow = (a: Label, b: Label) => Math.abs(a.top - b.top) <= Math.max(a.size, b.size) * 0.35;
+    const ordered = [...own].sort((a, b) => a.page - b.page || (sameRow(a, b) ? a.x0 - b.x0 : b.top - a.top));
     for (const label of ordered) {
       if (label.opens) {
         block = null;
