@@ -79,7 +79,7 @@ Un modèle se fait à partir d'un document que vous avez lu et surligné comme d
 3. L'éditeur s'ouvre sur le modèle obtenu. Le document encadre chaque élément trouvé, y compris ceux que vous n'avez pas surlignés : trois autres associés, par exemple, bâtis comme le premier.
 4. Donnez un nom au modèle et enregistrez. Le formulaire s'ouvre : les éléments que vous aviez surlignés sont déjà créés, les autres sont proposés.
 
-Le modèle reprend vos choix : le tag de l'élément, le nom et le type de chaque propriété. Il retient l'information (le libellé « Adresse » du formulaire), pas le texte surligné : les documents suivants du même type seront lus de la même façon.
+Le modèle reprend vos choix : le tag de l'élément, le nom et le type de chaque propriété, et l'élément auquel vous l'avez rattachée. Une information écrite ailleurs dans le document (un numéro sur la page de garde, rattaché à la société décrite plus loin) ira à cet élément dans les documents suivants. Il retient l'information (le libellé « Adresse » du formulaire), pas le texte surligné : les documents suivants du même type seront lus de la même façon.
 
 Pour chaque surlignage, l'éditeur cherche le libellé auquel le texte répond : celui placé au-dessus, ou à sa gauche sur la même rangée. Un surlignage qui ne répond à aucun libellé (une phrase dans un texte libre) n'entre pas dans le modèle, et un message en donne le nombre. Si aucun surlignage ne répond à un libellé, le modèle n'est pas créé.
 

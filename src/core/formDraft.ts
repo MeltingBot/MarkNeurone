@@ -1123,6 +1123,8 @@ export interface ModelHighlight {
   /** Property: its name and its type. */
   property?: string;
   type?: 'text' | 'date' | 'number' | 'boolean';
+  /** The element of the graph it names (element) or belongs to (property, event). */
+  target?: string;
 }
 
 /**
@@ -1135,6 +1137,8 @@ export function draftFromHighlights(detected: FormDraft, marks: FormMark[], high
   let draft = blankDraft(detected);
   let placed = 0;
   let unplaced = 0;
+  /** Section whose elements each element of the graph was highlighted as. */
+  const sectionOfTarget = new Map<string, string>();
   /** The texts a highlight covers, one per label, in the order of the page text. */
   const under = (h: ModelHighlight): FormMark[] => {
     const hits = marks.filter((m) => m.page === h.page && m.start < h.end && h.start < m.end && (m.role === 'unread' ? !!(m.answers ?? m.label) : m.role !== 'title' && !!m.label));
@@ -1169,11 +1173,14 @@ export function draftFromHighlights(detected: FormDraft, marks: FormMark[], high
       const actions = exampleActions(m, draft);
       if (h.kind === 'element') {
         const action = actions.find((a) => a === 'element' || a === 'addName');
+        const known = fieldAt(draft, m)?.section;
+        if (h.target && known?.kind === 'block') sectionOfTarget.set(h.target, known.id);
         // A second element of the same section tells nothing more; its tag does not replace the first.
         if (!action) continue;
         const named = action === 'addName';
         draft = applyExample(draft, detected, m, action);
         const section = fieldAt(draft, m)?.section;
+        if (section && h.target) sectionOfTarget.set(h.target, section.id);
         if (section && h.tag && !named) draft = { ...draft, sections: draft.sections.map((s) => (s === section ? { ...s, tag: h.tag! } : s)) };
         continue;
       }
@@ -1183,7 +1190,10 @@ export function draftFromHighlights(detected: FormDraft, marks: FormMark[], high
       const inBlocks = found.section?.kind === 'block';
       // A period is an event of an element; of the document, a date.
       const type: DraftFieldType = h.kind === 'event' ? (inBlocks ? 'event' : 'date') : found.field.type === 'event' && h.type === 'date' ? 'event' : (h.type ?? found.field.type);
-      draft = patchField(draft, m, { type, ...(h.kind === 'property' && h.property ? { property: h.property } : {}) });
+      // Written outside the section of its element (a number on the title page): the value is sent to it.
+      const home = h.target ? sectionOfTarget.get(h.target) : undefined;
+      const elsewhere = home && !inBlocks && found.section?.id !== home ? { addTo: home } : {};
+      draft = patchField(draft, m, { type, ...(h.kind === 'property' && h.property ? { property: h.property } : {}), ...elsewhere });
     }
   }
   return { draft, placed, unplaced };

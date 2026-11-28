@@ -447,6 +447,22 @@ describe('a model from the highlights of a document', () => {
     expect(pageTexts(draft).map((p) => p.text)).toContain('Numéro');
   });
 
+  it('sends to its element a property written outside the section of that element', () => {
+    const { draft } = draftFromHighlights(detected, marks, [
+      at(0, 'property', { property: 'Siège', target: 'el-1' }),
+      at(20, 'element', { target: 'el-1' }),
+      at(30, 'property', { property: 'Domicile', target: 'el-1' }),
+      at(80, 'property', { property: 'Mesure', target: 'el-doc' }),
+    ]);
+    expect(draft.header[0]).toMatchObject({ property: 'Siège', addTo: 'associes' });
+    // In its own section, or belonging to another element (the one carrying the document): where it is.
+    expect(draft.sections[0].fields[1].addTo).toBeUndefined();
+    expect(draft.sections[1].fields[0].addTo).toBeUndefined();
+    const model = normalizeFormModel(draftToRaw(draft));
+    expect(model.dropped).toEqual([]);
+    expect(model.model!.documentFields[0]).toMatchObject({ property: 'Siège', addTo: 'associes' });
+  });
+
   it('counts the highlights no label was found for', () => {
     const { draft, placed, unplaced } = draftFromHighlights(detected, marks, [at(100, 'property'), at(200, 'element')]);
     expect([placed, unplaced]).toEqual([0, 2]);

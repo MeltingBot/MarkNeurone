@@ -2193,6 +2193,7 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
         start: a.textRange![0],
         end: a.textRange![1],
         kind: a.kind as ModelHighlight['kind'],
+        ...(a.targetId ? { target: a.targetId } : {}),
         ...(a.kind === 'element' ? { tag: elements.find((e) => e.id === a.targetId)?.tags?.[0] } : {}),
         ...(a.kind === 'property' && a.propertyKey ? { property: a.propertyKey, type: typeOf(a) } : {}),
       }));
