@@ -72,31 +72,34 @@ Les mêmes modèles se gèrent aussi dans l'onglet « Formulaires » des [régla
 
 ## Créer ou modifier un modèle
 
-« Créer depuis ce document » ouvre l'éditeur sur un modèle vide. Vous décrivez le document en le marquant, comme pour un surlignage : vous encadrez un élément, puis vous surlignez ce qui compte. L'éditeur retrouve dans le document ce qui est bâti de la même façon. Le crayon ouvre de la même façon un modèle existant, avec tout ce qu'il lit déjà.
+Un modèle se fait à partir d'un document que vous avez lu et surligné comme d'habitude. Il n'y a rien de plus à apprendre : ce que vous avez surligné dit ce qui compte dans ce type de document.
 
-### Encadrer un élément
+1. Ouvrez un exemplaire du formulaire et surlignez-le normalement. Pour un élément qui se répète (une personne, un fait, un associé), un seul suffit : surlignez son nom comme **Élément**, puis ses informations comme **Propriété** ou **Événement** de cet élément. Surlignez de la même façon les informations générales du document comme propriétés de l'élément qui porte le document.
+2. Ouvrez la liste des modèles (bouton formulaire) et cliquez sur « Faire un modèle de mes surlignages ».
+3. L'éditeur s'ouvre sur le modèle obtenu. Le document encadre chaque élément trouvé, y compris ceux que vous n'avez pas surlignés : trois autres associés, par exemple, bâtis comme le premier.
+4. Donnez un nom au modèle et enregistrez. Le formulaire s'ouvre : les éléments que vous aviez surlignés sont déjà créés, les autres sont proposés.
 
-À l'ouverture, le curseur est celui de l'outil d'encadrement. Tracez un cadre autour d'un seul élément du document : une personne, un fait, un associé, avec ses informations. Le premier libellé du cadre devient le début d'un élément, et l'éditeur encadre de la même couleur tous les éléments de la rubrique qui commencent par ce libellé, numérotés : « Associé 1 », « Associé 2 ». Le nom de chaque élément est d'abord la valeur de ce premier libellé.
+Le modèle reprend vos choix : le tag de l'élément, le nom et le type de chaque propriété. Il retient l'information (le libellé « Adresse » du formulaire), pas le texte surligné : les documents suivants du même type seront lus de la même façon.
 
-Si un cadre englobe deux éléments ou en coupe un en deux, tracez un nouveau cadre autour d'un seul élément : le début est déplacé, le reste est conservé. L'outil d'encadrement se retrouve dans la barre d'outils (touche Z).
+Pour chaque surlignage, l'éditeur cherche le libellé auquel le texte répond : celui placé au-dessus, ou à sa gauche sur la même rangée. Un surlignage qui ne répond à aucun libellé (une phrase dans un texte libre) n'entre pas dans le modèle, et un message en donne le nombre. Si aucun surlignage ne répond à un libellé, le modèle n'est pas créé.
 
-Un cadre peut être tracé avant le premier titre du document, ou dans un document qui n'a aucun titre : l'éditeur crée alors une rubrique « Début du document », qui va de la première ligne au premier titre.
+Le bouton est grisé tant que le document n'a aucun surlignage. Pour un formulaire à cases ou un PDF à champs, dont les valeurs ne se surlignent pas de cette façon, il est remplacé par « Créer depuis ce document », qui propose un premier modèle complet à régler dans le panneau.
 
-Lorsque le premier cadre ne contient aucun libellé reconnu dans un document lu ligne par ligne, l'éditeur le relit en colonnes (libellés à gauche des valeurs) et garde cette lecture si elle convient. Si rien n'est trouvé, un message l'indique, le modèle n'est pas modifié et l'outil d'encadrement reste actif.
+Le crayon ouvre un modèle existant dans le même éditeur.
 
-Une sélection de texte qui couvre plusieurs textes vaut un cadre tracé autour d'eux.
+### Ce que montre le document
 
-### Surligner ce qui compte
+- **Un cadre plein et teinté** entoure chaque élément trouvé, avec son tag et son rang : « Associé 1 », « Associé 2 ». Un cadre qui englobe deux éléments, ou qui en coupe un en deux, signale que le début d'un élément est mal placé.
+- **Un cadre en pointillé** entoure chaque rubrique qui donne quelque chose.
+- **Les valeurs reprises** sont en couleur, et ce qui nomme l'élément est entouré d'un trait plein.
+- **Les valeurs que le modèle pourrait reprendre** sont marquées en gris.
+- **Les textes non lus** sont signalés en jaune dans les rubriques que le modèle reprend.
 
-Les valeurs que l'éditeur sait rattacher à un libellé sont marquées en gris. Sélectionnez un texte, ou cliquez dessus, puis choisissez :
+Un élément va du libellé où il commence jusqu'à l'occurrence suivante de ce libellé, ou jusqu'au titre de rubrique suivant. Lorsque les éléments sont décrits avant le premier titre, ou dans un document sans titre, le modèle a une rubrique « Début du document ».
 
-- **Élément** : la valeur nomme les éléments de sa rubrique. Sans cadre tracé, c'est aussi le moyen de dire qu'une rubrique donne un élément ;
-- **Ajouter au nom de l'élément** : pour un nom fait de plusieurs informations, un prénom puis un nom ;
-- **Propriété** : l'information est reprise comme propriété de l'élément, ou de l'élément qui porte le document lorsque la rubrique ne donne pas d'éléments.
+### Compléter sans quitter l'éditeur
 
-Ce qui est repris passe en couleur, sur tous les éléments de la rubrique, et le nom de chaque élément est entouré d'un trait plein. Le modèle retient l'information (« Adresse »), pas le texte surligné : les documents suivants seront lus de la même façon.
-
-L'éditeur s'appuie sur une première lecture du document : titres écrits plus grand, libellés dans une police à part, chacun suivi de sa valeur. Pour un texte que cette lecture n'a pas compris, il déduit le libellé du texte placé à gauche de la valeur sur sa rangée. Si un texte n'est rattaché à rien, un clic propose aussi « Titre de rubrique », pour un titre qui n'a pas été reconnu.
+Un clic ou une sélection sur une valeur marquée en gris propose de la reprendre : **Propriété**, **Élément** ou **Ajouter au nom de l'élément**. Sur un texte rattaché à rien, **Titre de rubrique** déclare un titre qui n'a pas été reconnu.
 
 ### Corriger
 
@@ -108,13 +111,13 @@ Un clic sur un texte déjà repris propose ce qui s'applique :
 | Libellé | **Un nouvel élément commence ici**, ou **Ne commence pas un élément**. **Nom de l'élément** et **Ajouter au nom de l'élément**. **Ne pas reprendre** |
 | Valeur | **Nom de l'élément** et **Ajouter au nom de l'élément**. **Valeur vide** : ce texte ne sera plus lu comme une valeur (« Non renseigné »). **Titre de rubrique**, lorsqu'un titre a été lu à la suite de la valeur précédente. **Ne pas reprendre** |
 
-Les textes que le modèle ne lit pas sont signalés en jaune, et un clic propose de les reprendre, d'en faire un titre ou de ne plus les signaler. Pour un nouveau modèle, seules les rubriques que vous avez commencé à décrire sont concernées, et les valeurs encore proposées en gris ne sont pas signalées : une page dont vous n'avez rien dit reste neutre.
+Un clic sur un texte signalé en jaune propose de le reprendre, d'en faire un titre ou de ne plus le signaler. Pour un nouveau modèle, seules les rubriques qu'il reprend sont concernées, et les valeurs proposées en gris ne sont pas signalées.
 
 Les cadres et les textes marqués existent pour les formulaires à libellés et les fiches en colonnes. Pour un formulaire à cases ou un PDF à champs, l'éditeur s'ouvre sur le premier modèle complet tiré du document, qui se règle dans le panneau.
 
 ### Le panneau
 
-Le panneau montre ce que le modèle créera. Il est vide tant que rien n'est repris, puis présente chaque rubrique qui donne quelque chose, une seule ouverte à la fois :
+Le panneau montre ce que le modèle créera : chaque rubrique qui donne quelque chose, une seule ouverte à la fois.
 
 - **Éléments trouvés** : le nom de chaque élément lu dans le document. Un clic mène à l'élément. Un élément sans nom est signalé ;
 - **Nom de l'élément** : les informations qui le composent, chacune retirée par sa croix ou ajoutée depuis la liste. Une période ajoutée au nom n'y met que sa première date ;

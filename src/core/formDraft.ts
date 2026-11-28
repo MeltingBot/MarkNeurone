@@ -1104,38 +1104,87 @@ function guessedOf(detected: FormDraft, sectionId: string, f: DraftField): Draft
   return detected.sections.find((s) => s.id === sectionId)?.fields.find((o) => sameField(o, f.label))?.type;
 }
 
-/** The label of a text: its own, the one its value answers, or the one deduced from the page. */
-const labelOfMark = (m: FormMark) => (m.role === 'unread' ? (m.label ?? m.answers) : m.role === 'title' ? undefined : m.label);
+// ─── A model from the highlights of a document ───────────────
+//
+// The user reads the document as usual: a name becomes an element, an
+// address a property of it. Those highlights say what matters in this
+// kind of document. Each one is traced back to the label its text answers,
+// and the model keeps that label with the tag, the property name and the
+// type the user chose. Nothing is asked again.
+
+/** A highlight of the document, as far as a model is concerned. */
+export interface ModelHighlight {
+  page: number;
+  start: number;
+  end: number;
+  kind: 'element' | 'property' | 'event';
+  /** Element: its first tag. */
+  tag?: string;
+  /** Property: its name and its type. */
+  property?: string;
+  type?: 'text' | 'date' | 'number' | 'boolean';
+}
 
 /**
- * The draft with a zone framed around one element: the texts of the zone
- * (`marks`, in reading order) tell the section it lies in and the label it
- * starts at, the first of the zone. The section then gives one element at
- * each occurrence of that label, named by it until the user names it
- * otherwise. Unchanged when the zone holds no label, or lies before the
- * first title.
+ * The model the highlights of a document describe. `marks` are the texts
+ * that can be traced to a label: those the first reading understood
+ * (`detected`), and the unread ones the page gives a label to. `unplaced`
+ * counts the highlights no label was found for.
  */
-export function applyZone(draft: FormDraft, detected: FormDraft, marks: FormMark[]): FormDraft {
-  // A zone before the first title makes a section of the start of the document.
-  if (marks.some((m) => labelOfMark(m) && m.sectionId === null) && !draft.sections.some((s) => s.fromStart)) draft = withStartSection(draft);
-  const allowed = (m: FormMark) => {
-    const s = sectionOfMark(draft, m);
-    return !!s && s.kind !== 'list' && s.kind !== 'note';
+export function draftFromHighlights(detected: FormDraft, marks: FormMark[], highlights: ModelHighlight[]): { draft: FormDraft; placed: number; unplaced: number } {
+  let draft = blankDraft(detected);
+  let placed = 0;
+  let unplaced = 0;
+  /** The texts a highlight covers, one per label, in the order of the page text. */
+  const under = (h: ModelHighlight): FormMark[] => {
+    const hits = marks.filter((m) => m.page === h.page && m.start < h.end && h.start < m.end && (m.role === 'unread' ? !!(m.answers ?? m.label) : m.role !== 'title' && !!m.label));
+    // A value rather than the label beside it, when the highlight holds both.
+    const values = hits.filter((m) => m.role === 'value' || (m.role === 'unread' && m.answers));
+    const seen = new Set<string>();
+    return (values.length ? values : hits).sort((a, b) => a.start - b.start).filter((m) => {
+      const key = `${m.sectionId}|${foldLabel(m.role === 'unread' ? (m.answers ?? m.label)! : m.label!)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   };
-  const first = marks.find((m) => labelOfMark(m) && allowed(m));
-  if (!first) return draft;
-  const label = labelOfMark(first)!;
-  const section = sectionOfMark(draft, first)!;
-  const named = section.kind === 'block' && !!section.nameTemplate;
-  const actions = exampleActions(first, draft);
-  // Already kept: only where an element starts changes.
-  const next = actions.length ? applyExample(draft, detected, first, named ? 'property' : 'element') : draft;
-  return {
-    ...next,
-    sections: next.sections.map((s) => {
-      if (s.id !== section.id) return s;
-      const field = s.fields.find((f) => sameField(f, label));
-      return { ...s, kind: 'block', startsWith: field?.label ?? label, tag: s.tag || tagOf(s.title), nameTemplate: s.nameTemplate || `{${field?.label ?? label}}` };
-    }),
+  const labelOf = (m: FormMark) => (m.role === 'unread' ? (m.answers ?? m.label)! : m.label!);
+  const fieldAt = (d: FormDraft, m: FormMark) => anyField(d, { ...m, role: 'value', label: labelOf(m) });
+  const patchField = (d: FormDraft, m: FormMark, patch: Partial<DraftField>): FormDraft => {
+    const found = fieldAt(d, m);
+    if (!found) return d;
+    const on = (fields: DraftField[]) => fields.map((f) => (f === found.field ? { ...f, ...patch } : f));
+    return found.section ? { ...d, sections: d.sections.map((s) => (s === found.section ? { ...s, fields: on(s.fields) } : s)) } : { ...d, header: on(d.header) };
   };
+  // Elements first: a property is the element's when its section gives elements.
+  const ordered = [...highlights].sort((a, b) => Number(a.kind !== 'element') - Number(b.kind !== 'element') || a.page - b.page || a.start - b.start);
+  for (const h of ordered) {
+    const hits = under(h);
+    if (!hits.length) {
+      unplaced++;
+      continue;
+    }
+    placed++;
+    for (const m of hits) {
+      const actions = exampleActions(m, draft);
+      if (h.kind === 'element') {
+        const action = actions.find((a) => a === 'element' || a === 'addName');
+        // A second element of the same section tells nothing more; its tag does not replace the first.
+        if (!action) continue;
+        const named = action === 'addName';
+        draft = applyExample(draft, detected, m, action);
+        const section = fieldAt(draft, m)?.section;
+        if (section && h.tag && !named) draft = { ...draft, sections: draft.sections.map((s) => (s === section ? { ...s, tag: h.tag! } : s)) };
+        continue;
+      }
+      if (actions.includes('property')) draft = applyExample(draft, detected, m, 'property');
+      const found = fieldAt(draft, m);
+      if (!found || found.field.type === 'skip') continue;
+      const inBlocks = found.section?.kind === 'block';
+      // A period is an event of an element; of the document, a date.
+      const type: DraftFieldType = h.kind === 'event' ? (inBlocks ? 'event' : 'date') : found.field.type === 'event' && h.type === 'date' ? 'event' : (h.type ?? found.field.type);
+      draft = patchField(draft, m, { type, ...(h.kind === 'property' && h.property ? { property: h.property } : {}) });
+    }
+  }
+  return { draft, placed, unplaced };
 }

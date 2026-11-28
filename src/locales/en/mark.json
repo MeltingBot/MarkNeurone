@@ -427,10 +427,14 @@
   "model_check_no_name": "{{element}}: no name",
   "model_check_same_name": "{{section}}: {{count}} elements named \"{{name}}\"",
   "model_check_missing_field": "{{element}}: no \"{{label}}\"",
-  "model_empty_state": "Frame an element in the document",
+  "model_empty_state": "Nothing kept",
   "model_skipped_one": "{{count}} not kept",
   "model_skipped_other": "{{count}} not kept",
   "model_more": "Settings",
   "model_start": "Start of the document",
-  "model_zone_nothing": "No label in this frame"
+  "models_from_highlights": "Make a model of my highlights",
+  "models_highlight_first": "Highlight this document first",
+  "model_highlights_none": "No highlight could be traced to a label",
+  "model_highlights_unplaced_one": "{{count}} highlight not traced to a label",
+  "model_highlights_unplaced_other": "{{count}} highlights not traced to a label"
 }

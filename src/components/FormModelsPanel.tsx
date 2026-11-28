@@ -20,6 +20,10 @@ interface Props {
   onDelete: (model: FormModel) => void;
   onImport: (file: File) => void;
   onCreate: () => void;
+  /** The document is read text by text: its model is made from what the user highlighted in it. */
+  fromHighlights: boolean;
+  /** Highlights of the document a model can be made from. */
+  highlights: number;
   onClose: () => void;
   onCollapse: () => void;
 }
@@ -82,5 +86,6 @@ export function FormModelsPanel(p: Props) {
       }),
       h('div', { className: S.BUTTON_ROW },
         h('button', { type: 'button', onClick: () => fileRef.current?.click(), className: S.BUTTON_SECONDARY_SMALL }, t('settings_forms_import')),
-        h('button', { type: 'button', onClick: p.onCreate, className: S.BUTTON_PRIMARY_SMALL }, t('models_create')))));
+        h('button', { type: 'button', onClick: p.onCreate, disabled: p.fromHighlights && !p.highlights, title: p.fromHighlights && !p.highlights ? t('models_highlight_first') : undefined, className: S.BUTTON_PRIMARY_SMALL },
+          p.fromHighlights ? t('models_from_highlights') : t('models_create')))));
 }

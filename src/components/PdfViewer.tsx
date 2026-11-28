@@ -59,7 +59,7 @@ import { FormModelsPanel } from './FormModelsPanel.tsx';
 import { widgetsOf } from '../core/formPositional.ts';
 import { downloadModel, readModelFile, removeModel, storeModel } from '../services/formModelFiles.ts';
 import type { ModelIssue } from '../core/formModel.ts';
-import { applyExample, applyMarkAction, applyZone, blankDraft, exampleActions, readableModel, withDocumentTexts, draftFromModel, draftFromPages, draftToRaw, markActions, withDetected, type ExampleAction, type FormDraft, type MarkAction } from '../core/formDraft.ts';
+import { applyExample, applyMarkAction, blankDraft, draftFromHighlights, exampleActions, readableModel, withDocumentTexts, draftFromModel, draftFromPages, draftToRaw, markActions, withDetected, type ExampleAction, type FormDraft, type MarkAction, type ModelHighlight } from '../core/formDraft.ts';
 import { normalizeFormModel, type FormModel } from '../core/formModel.ts';
 import { handOverView, isElement, readerDocument, readerWindow, takeView } from '../services/readerWindow.ts';
 
@@ -1312,11 +1312,6 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
   const onZone = (pageNumber: number, rect: Rect, client: Rect) => {
     const mode = zoneMode;
     setZoneMode(false);
-    // While a model is built, a zone frames one element: the model finds the others.
-    if (modelDraft) {
-      frameElement(pageNumber, rect);
-      return;
-    }
     const unit = { left: rect.left / scale, top: rect.top / scale, right: rect.right / scale, bottom: rect.bottom / scale };
     if (mode === 'image') void captureImageArea(pageNumber, unit, client);
     else void readArea(pageNumber, [unit], client);
@@ -1567,13 +1562,9 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       const { page, textRange: range } = result.passage;
       if (!range) return;
       const within = modelTexts().filter(({ mark: m }) => m.page === page && m.start < range[1] && range[0] < m.end);
-      const told = new Set(within.map(({ mark: m }) => `${m.sectionId}|${m.role === 'title' ? `title:${m.text}` : (m.label ?? m.answers ?? m.text)}`));
-      // Over several texts, the selection describes a zone like a frame drawn around them.
-      if (told.size > 1) describeElement(page, (m) => m.start < range[1] && range[0] < m.end);
-      else {
-        const hit = within.find((h) => h.mark.role === 'value') ?? within[0];
-        if (hit) openModelMenu(hit, e.clientX, e.clientY);
-      }
+      // A value rather than the label beside it, when the selection holds both.
+      const hit = within.find((h) => h.mark.role === 'value') ?? within[0];
+      if (hit) openModelMenu(hit, e.clientX, e.clientY);
       return;
     }
     dropWaitingDraft();
@@ -2158,26 +2149,71 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     return byPage;
   }, [modelDraft, modelMarks, editorFocus?.sectionId]);
   /** A new model from the document's fonts, or the open model with the labels it lacks. */
-  const editModel = (model: FormModel | null) => {
-    const detected = draftFromPages(formPages, model?.name ?? '');
+  /** The model in the editor: `next` as drafted, with the texts it took from the document set for review. */
+  const openEditor = (next: FormDraft, detected: FormDraft, known: FormDraft | undefined, byExample: boolean) => {
     // What the draft copied from the document is reviewed before the model is saved or exported.
-    const known = model ? draftFromModel(model) : undefined;
-    // Forms with boxes and PDF form fields are not read text by text: nothing to frame or to
-    // designate on their pages, their first model is shown whole.
-    const byExample = !model && (!detected.layout || detected.layout === 'columns');
-    let next = withDocumentTexts(known ? withDetected(known, detected) : byExample ? blankDraft(detected) : detected, detected, known);
-    setModelDetected(byExample ? detected : null);
-    // A new model starts by framing one element of the document.
-    if (byExample) setZoneMode('text');
-    if (!model) {
+    next = withDocumentTexts(next, detected, known);
+    if (!known) {
       const taken = new Set(getSettings().formModels.map((m) => m.id));
       let id = next.id;
       for (let n = 2; taken.has(id); n++) id = `${next.id}-${n}`;
       next = { ...next, id };
     }
+    setModelDetected(byExample ? detected : null);
     setModelDraft(next);
+    // Made from highlights, the model shows what it gives at once: its first section open.
+    const first = byExample ? next.sections.find((s) => s.kind !== 'text') : undefined;
+    setEditorFocus(first ? (f) => ({ sectionId: first.id, n: (f?.n ?? 0) + 1 }) : null);
     setFormSelected(null);
     setSheetCollapsed(false);
+  };
+  /** An existing model with the labels it lacks, or the first model of a form with boxes or PDF fields, whole. */
+  const editModel = (model: FormModel | null) => {
+    const detected = draftFromPages(formPages, model?.name ?? '');
+    const known = model ? draftFromModel(model) : undefined;
+    openEditor(known ? withDetected(known, detected) : detected, detected, known, false);
+  };
+  /**
+   * What the document is like, for the models panel: read text by text (a
+   * model is then made from its highlights), or a form with boxes or PDF
+   * fields (its first model is drafted whole).
+   */
+  const firstReading = React.useMemo(() => (modelsOpen && formPages.length ? draftFromPages(formPages, '') : null), [modelsOpen, formPages]);
+  const byHighlights = !!firstReading && (!firstReading.layout || firstReading.layout === 'columns');
+  /** Highlights of this document a model can be made from: elements, their properties and events, on a text of the page. */
+  const modelHighlights = React.useMemo<ModelHighlight[]>(() => {
+    const typeOf = (a: Annotation): ModelHighlight['type'] => {
+      const type = elements.find((e) => e.id === a.targetId)?.properties?.find((p) => p.key === a.propertyKey)?.type;
+      return type === 'date' || type === 'datetime' ? 'date' : type === 'number' ? 'number' : type === 'boolean' ? 'boolean' : 'text';
+    };
+    return annotations
+      .filter((a) => a.status === 'validated' && !a.orphan && !a.onLink && !a.area && a.textRange && (a.kind === 'element' || a.kind === 'property' || a.kind === 'event'))
+      .map((a) => ({
+        page: a.page,
+        start: a.textRange![0],
+        end: a.textRange![1],
+        kind: a.kind as ModelHighlight['kind'],
+        ...(a.kind === 'element' ? { tag: elements.find((e) => e.id === a.targetId)?.tags?.[0] } : {}),
+        ...(a.kind === 'property' && a.propertyKey ? { property: a.propertyKey, type: typeOf(a) } : {}),
+      }));
+  }, [annotations, elements]);
+  /** A model made from what the user highlighted in this document: nothing is asked again. */
+  const modelFromHighlights = () => {
+    if (!firstReading) return;
+    const understood = readableModel(firstReading);
+    const blank = readableModel(blankDraft(firstReading));
+    const known = understood ? marksOfForm(formPages, understood).filter((m) => m.role === 'value' || m.role === 'label') : [];
+    // What the first reading did not understand: a value is told by the text left of it on its row.
+    const deduced = blank
+      ? marksOfForm(formPages, blank, new Set()).filter((m) => m.role === 'unread' && (m.answers ?? m.label) && !known.some((k) => k.page === m.page && k.start < m.end && m.start < k.end))
+      : [];
+    const { draft, placed, unplaced } = draftFromHighlights(firstReading, [...known, ...deduced], modelHighlights);
+    if (!placed) {
+      api.toast.warning(t('model_highlights_none'));
+      return;
+    }
+    if (unplaced) api.toast.info(t('model_highlights_unplaced', { count: unplaced }));
+    openEditor(draft, firstReading, undefined, true);
   };
   const saveModel = () => {
     const model = drafted?.model;
@@ -2338,62 +2374,6 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       ) ?? null
     );
   };
-  /** Texts of a page with where they are drawn, in reading order: rows from the top, each from the left. */
-  const placedOnPage = (pageNumber: number, marks: FormMark[]): { mark: FormMark; box: Rect }[] => {
-    const layer = root?.querySelector(`.mn-page[data-page-number="${pageNumber}"] .textLayer`) as HTMLElement | null;
-    if (!layer) return [];
-    return marks
-      .filter((mark) => mark.page === pageNumber)
-      .flatMap((mark) => {
-        const box = rangeBoxes(layer, mark.start, mark.end)[0];
-        return box ? [{ mark, box }] : [];
-      })
-      .sort((a, b) => (Math.abs(a.box.top - b.box.top) > (a.box.bottom - a.box.top) / 2 ? a.box.top - b.box.top : a.box.left - b.box.left));
-  };
-
-  /**
-   * One element of the document described by the texts it holds: a zone
-   * drawn around it, or a selection running over several texts. `inZone`
-   * tells the texts of the zone among those of the page.
-   */
-  const describeElement = (pageNumber: number, inZone: (mark: FormMark, box: Rect) => boolean) => {
-    if (!modelDraft) return;
-    const within = (marks: FormMark[]) => placedOnPage(pageNumber, marks).filter((x) => inZone(x.mark, x.box)).map((x) => x.mark);
-    const nothingYet = !modelDraft.sections.some((s) => s.kind !== 'text') && !modelDraft.header.some((f) => f.type !== 'skip');
-    let next = applyZone(modelDraft, modelDetected ?? modelDraft, within(modelTexts().map((x) => x.mark)));
-    if (next === modelDraft && modelDetected && !modelDraft.layout && nothingYet) {
-      // Nothing told a label in the zone, read line by line: the document may have its labels left of
-      // their values. The zone is read again in columns, and the model follows. Only before anything
-      // is described, and never back from columns, which the first reading chose on firm grounds: a
-      // zone on a title page must not change how the rest of the document is read.
-      const other: FormDraft = { ...modelDraft, layout: 'columns' };
-      const model = readableModel(other);
-      const again = model ? applyZone(other, modelDetected, within(marksOfForm(formPages, model, new Set()).filter((m) => m.role === 'unread'))) : other;
-      if (again !== other) {
-        next = again;
-        // What the first reading understood was told the other way: its titles stay, its labels do not.
-        setModelDetected({ ...modelDetected, layout: 'columns', header: [], sections: modelDetected.sections.map((s) => ({ ...s, fields: [], startsWith: '' })) });
-      }
-    }
-    if (next === modelDraft) {
-      api.toast.warning(t('model_zone_nothing'));
-      // Nothing described yet: the next drag frames again, it does not select text.
-      if (modelDetected && nothingYet) setZoneMode('text');
-      return;
-    }
-    setModelDraft(next);
-    const changed = next.sections.find((s, i) => s !== modelDraft.sections[i]);
-    if (changed) setEditorFocus((f) => ({ sectionId: changed.id, n: (f?.n ?? 0) + 1 }));
-  };
-
-  /** A zone drawn around one element of the document, in page CSS pixels. */
-  const frameElement = (pageNumber: number, rect: Rect) =>
-    describeElement(pageNumber, (_, box) => {
-      const x = (box.left + box.right) / 2;
-      const y = (box.top + box.bottom) / 2;
-      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-    });
-
   /** The menu of a text of the document, for the model being built. False when nothing can be said of it. */
   const openModelMenu = ({ mark, example }: ModelText, x: number, y: number): boolean => {
     if (!modelDraft) return false;
@@ -3043,7 +3023,9 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       onExport: downloadModel,
       onDelete: deleteModel,
       onImport: importModel,
-      onCreate: () => editModel(null),
+      onCreate: byHighlights ? modelFromHighlights : () => editModel(null),
+      fromHighlights: byHighlights,
+      highlights: modelHighlights.length,
       onClose: () => setModelsOpen(false),
       onCollapse: () => setSheetCollapsed(true),
     }) : formModel && formReading ? h(FormPanel, {
