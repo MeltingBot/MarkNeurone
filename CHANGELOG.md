@@ -1,5 +1,14 @@
 # Changelog
 
+## Non publié
+
+- Formulaires : un pied de page répété sur chaque page n'est plus lu ni signalé lorsqu'il se termine par le numéro de la page (« ... page 1/2 »). Seuls les vrais numéros de page sont ignorés : une ligne qui change par un autre nombre (un total) reste lue.
+- Formulaires : les deux-points écrits entre un libellé et sa valeur côte à côte n'entrent ni dans le libellé ni dans la valeur.
+- Formulaires : dans un formulaire dont les libellés sont écrits à côté de leur valeur, un libellé inconnu écrit ainsi juste sous un libellé laissé vide est proposé à part, décoché, au lieu de devenir la valeur du libellé vide.
+- Exemples : modèle pour les extraits Pappers du registre national des entreprises.
+
+Contribution d'ArGwaster (pull request n° 12).
+
 ## 1.10.0 (2026-11-28)
 
 - Modèles de formulaire : un modèle se fait à partir des surlignages d'un document. Vous lisez et surlignez un exemplaire comme d'habitude (le nom d'une personne comme élément, son adresse comme propriété), puis « Faire un modèle de mes surlignages » en déduit le modèle. Il reprend le tag de l'élément, le nom et le type de chaque propriété, et l'élément auquel chaque propriété est rattachée, même écrite ailleurs dans le document. Les éléments bâtis comme celui que vous avez surligné sont trouvés aussitôt. Un surlignage qui ne répond à aucun libellé n'entre pas dans le modèle, et leur nombre est indiqué. Les informations que vous n'avez pas surlignées sont proposées décochées sur les documents suivants (`"checked": false` dans le fichier de modèle).

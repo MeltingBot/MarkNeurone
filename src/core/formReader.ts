@@ -157,6 +157,8 @@ function pageLines(pageNumber: number, data: PageData): Line[] {
 }
 
 const PAGE_NUMBER = /^(page\s*)?\d+\s*((\/|sur)\s*\d+)?$/i;
+/** A page number closing a running line ("... informatif. 1/5"): not part of what repeats. Only real page numbers: a total that differs stays. */
+const TRAILING_PAGE = /\s+(page\s*\d+|\d+\s*(\/|sur)\s*\d+)$/i;
 const BAND = 0.1;
 
 /** Space between two lines of a running header, in font sizes, above which the header has ended. */
@@ -172,7 +174,7 @@ function withoutRunningLines(lines: Line[], heights: number[]): Line[] {
     const h = heights[l.page - 1] || 842;
     return l.y > h * (1 - BAND) || l.y < h * BAND;
   };
-  const keyOf = (l: Line) => `${foldLabel(l.text)}@${Math.round(l.y)}`;
+  const keyOf = (l: Line) => `${foldLabel(l.text).replace(TRAILING_PAGE, '')}@${Math.round(l.y)}`;
   const pagesOf = new Map<string, Set<number>>();
   for (const l of lines) {
     const set = pagesOf.get(keyOf(l)) ?? new Set<number>();
@@ -336,11 +338,11 @@ function fontsBefore(line: Line, at: number): Set<string> {
   return fonts;
 }
 
-/** The value right of a label of `pieces` pieces, from its first non blank character. */
+/** The value right of a label of `pieces` pieces, from its first non blank character; a colon between them belongs to neither. */
 function columnValue(line: Line, pieces: number): Span {
   const at = line.pieces[pieces].at;
-  const rest = line.raw.slice(at);
-  return { line, from: at + rest.length - rest.trimStart().length, to: line.to };
+  const rest = line.raw.slice(at, line.to);
+  return { line, from: at + (/^\s*:?\s*/.exec(rest)?.[0].length ?? 0), to: line.to };
 }
 
 /** Whether the first `pieces` pieces and the rest of the line share no font: a label column, then its value. */
@@ -356,7 +358,10 @@ function matchLabel(line: Line, index: Map<string, LabelEntry>): LabelHit | null
   for (let k = 1; k < line.pieces.length; k++) {
     const head = line.raw.slice(0, line.pieces[k].at).trim();
     const entry = index.get(foldLabel(head));
-    if (entry && fontChange(line, k)) return { label: head.replace(/\s*:\s*$/, ''), field: entry.field, inline: columnValue(line, k), opensBlock: entry.opensBlock, column: k };
+    if (entry && fontChange(line, k)) {
+      const value = columnValue(line, k);
+      return { label: head.replace(/\s*:\s*$/, ''), field: entry.field, inline: value.from < value.to ? value : null, opensBlock: entry.opensBlock, column: k };
+    }
   }
   // "- Label : value" in a list reads as "Label : value".
   const m = INLINE.exec(line.text.replace(BULLET_LINE, ''));
@@ -651,12 +656,15 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
   const asLabel = new Map<string, number>();
   const asValue = new Map<string, number>();
   const bump = (counts: Map<string, number>, fonts: Set<string>) => fonts.forEach((f) => counts.set(f, (counts.get(f) ?? 0) + 1));
+  /** Known labels were read beside their values: unknown ones may be too. */
+  let sideBySide = false;
   lines.forEach((line, i) => {
     const title = titleOf(line);
     if (title) bump(asTitle, fontsBefore(line, title.end));
     else if (matchLabel(line, allLabels)) {
       const { column } = matchLabel(line, allLabels)!;
       if (column) {
+        sideBySide = true;
         // Only the label's column is in the label font.
         bump(asLabel, new Set(line.pieceFonts.slice(0, column)));
         bump(asValue, new Set(line.pieceFonts.slice(column)));
@@ -833,8 +841,10 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       else pending = { label: hit.label, field: hit.field, unknown: false, spans: hit.inline ? [hit.inline] : [], ...(hit.column ? { column: line.pieces[hit.column].x } : {}) };
       continue;
     }
-    // The line after a label is its value, whatever its font.
-    if (pending && !pending.spans.length) {
+    // The line after a label is its value, whatever its font; but in a form whose
+    // labels sit beside their values, an unknown label beside its own value is no
+    // value of a label left empty above it.
+    if (pending && !pending.spans.length && !(sideBySide && labelColumn(line) !== null)) {
       pending.spans.push(whole(line));
       continue;
     }
@@ -852,7 +862,7 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
       closeValue();
       if (block) {
         taken.add(line);
-        const label = line.raw.slice(0, line.pieces[column].at).trim();
+        const label = line.raw.slice(0, line.pieces[column].at).trim().replace(/\s*:\s*$/, '');
         marks.push({ span: { line, from: line.from, to: line.from + label.length }, role: 'label', sectionId: section!.id, block, label });
         pending = { label, field: null, unknown: true, spans: [columnValue(line, column)], column: line.pieces[column].x };
       }
