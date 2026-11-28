@@ -179,3 +179,82 @@ describe('phrases a form in columns does not read', () => {
   });
 
 });
+
+// Fictional register: each partner opens with "Nom :", its address written
+// on three lines in the left column, its shares in the right one.
+const partner = (y: number, name: string, town: string, shares: string): Item[] => [
+  ['Nom :', 40, y, 'L'],
+  [name, 150, y, 'V'],
+  ['Adresse', 40, y - 20, 'L'],
+  ['12 rue des Tilleuls', 150, y - 20, 'V'],
+  ['Bâtiment B', 150, y - 33, 'V'],
+  [town, 150, y - 46, 'V'],
+  ['Nombre de parts :', 320, y - 20, 'L'],
+  [shares, 470, y - 20, 'V'],
+  ['Valeur de chaque', 320, y - 33, 'L'],
+  ['part :', 320, y - 46, 'L'],
+  ['10', 470, y - 33, 'V'],
+];
+
+const REGISTER: Item[] = [
+  ['Registre de démonstration', 40, 820, 'T', 14],
+  ['Siège :', 40, 790, 'L'],
+  ['3 place du Marché', 150, 790, 'V'],
+  ['VILLEFICTIVE', 150, 777, 'V'],
+  ['Associés', 40, 740, 'T', 14],
+  ...partner(710, 'Camille ARNOUX', 'VILLEFICTIVE', '700'),
+  ...partner(630, 'Dominique EXEMPLE', 'AUTREVILLE', '300'),
+  ['Déclaration', 40, 540, 'T', 14],
+  ['Nom :', 40, 510, 'L'],
+  ['Camille ARNOUX', 150, 510, 'V'],
+];
+
+const REGISTER_MODEL = normalizeFormModel({
+  id: 'registre-demo',
+  name: 'Registre de démonstration',
+  layout: 'columns',
+  signature: ['Registre de démonstration'],
+  document: { fields: [{ label: 'Siège', property: 'Siège' }] },
+  sections: [
+    {
+      id: 'associes',
+      title: 'Associés',
+      block: {
+        startsWith: 'Nom',
+        element: { tag: 'Personne', label: '{Nom}' },
+        fields: [
+          { label: 'Nom', property: 'Nom' },
+          { label: 'Adresse', property: 'Adresse' },
+          { label: 'Nombre de parts', property: 'Parts', type: 'number' },
+          { label: 'Valeur de chaque part', property: 'Valeur' },
+        ],
+      },
+    },
+    { id: 'declaration', title: 'Déclaration', block: { element: { tag: null, label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }] } },
+  ],
+}).model!;
+
+describe('repeated blocks of a form in columns', () => {
+  const r = readForm([page(REGISTER)], REGISTER_MODEL);
+  const valuesOf = (i: number) => Object.fromEntries(r.blocks.filter((b) => b.sectionId === 'associes')[i].values.map((v) => [v.label, v.text]));
+
+  it('starts a block at each label that opens one', () => {
+    expect(r.blocks.map((b) => `${b.sectionId}#${b.index}`)).toEqual(['associes#0', 'associes#1', 'declaration#0']);
+    expect(valuesOf(0)).toEqual({ Nom: 'Camille ARNOUX', Adresse: '12 rue des Tilleuls Bâtiment B VILLEFICTIVE', 'Nombre de parts': '700', 'Valeur de chaque part': '10' });
+    expect(valuesOf(1)).toEqual({ Nom: 'Dominique EXEMPLE', Adresse: '12 rue des Tilleuls Bâtiment B AUTREVILLE', 'Nombre de parts': '300', 'Valeur de chaque part': '10' });
+  });
+
+  it('goes on with a value on the lines right under it', () => {
+    expect(r.document.map((v) => v.text)).toEqual(['3 place du Marché VILLEFICTIVE']);
+    expect(r.blocks[0].values.find((v) => v.label === 'Adresse')?.lines).toEqual(['12 rue des Tilleuls', 'Bâtiment B', 'VILLEFICTIVE']);
+  });
+
+  it('keeps one block for a section without an opening label', () => {
+    const single = normalizeFormModel({ ...JSON.parse(JSON.stringify(draftToRaw(draftFromModel(REGISTER_MODEL)))), sections: [{ id: 'associes', title: 'Associés', block: { element: { tag: null, label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }] } }] }).model!;
+    expect(readForm([page(REGISTER)], single).blocks).toHaveLength(1);
+  });
+
+  it('leaves nothing of the blocks unread', () => {
+    expect(unreadLines([page(REGISTER)], REGISTER_MODEL)).toEqual([]);
+  });
+});

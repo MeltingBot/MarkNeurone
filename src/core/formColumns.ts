@@ -5,9 +5,10 @@
 // pairs side by side on a row; or a table whose column headings are labels,
 // the values under them. Fonts tell nothing here (a label may be written in
 // the values' font): the labels of the model do. One block per section, as
-// for positional forms.
+// for positional forms, unless the section names the label that opens a
+// block: each of its occurrences then starts a new one.
 
-import { foldLabel, type FormField, type FormModel } from './formModel.ts';
+import { BULLET, foldLabel, type FormField, type FormModel } from './formModel.ts';
 import { reported, type FormBlock, type FormPageInput, type FormReading, type FormValue, type UnreadLine } from './formReader.ts';
 import { pageWords, phrasesOf, wordRuns, wordsAnchor, type Phrase, type Word } from './formPositional.ts';
 
@@ -21,7 +22,10 @@ const ROW = 0.8;
 const ALIGNED = 3;
 
 interface Label {
-  field: FormField;
+  /** Null for a label that only opens a block. */
+  field: FormField | null;
+  /** Starts a new block of its section. */
+  opens: boolean;
   /** As printed, its lines joined, without the colon. */
   text: string;
   phrases: Phrase[];
@@ -79,7 +83,7 @@ function rightOf(l: Label, p: Phrase): number | null {
   return edge <= p.x0 + 2 ? edge : null;
 }
 
-/** Reads a form in columns with its model: one block per section. */
+/** Reads a form in columns with its model: one block per section, or one per opening label. */
 export function readColumns(pages: FormPageInput[], model: FormModel): FormReading {
   return traceColumns(pages, model).reading;
 }
@@ -121,8 +125,12 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
   const labels = new Map<string | null, Label[]>();
   const used = new Set<Phrase>();
   for (const [scope, list] of scopes) {
-    const index = new Map<string, FormField>();
-    for (const f of fieldsOf(scope)) if (!f.value && !f.checks) for (const l of f.labels) index.set(foldLabel(l), f);
+    const index = new Map<string, { field: FormField | null; opens: boolean }>();
+    for (const f of fieldsOf(scope)) if (!f.value && !f.checks) for (const l of f.labels) index.set(foldLabel(l), { field: f, opens: false });
+    const block = sectionOf(scope)?.block;
+    for (const s of block && !block.free ? block.startsWith : []) {
+      if (s !== BULLET) index.set(foldLabel(s), { field: index.get(foldLabel(s))?.field ?? null, opens: true });
+    }
     const found: Label[] = [];
     for (const p of list) {
       if (used.has(p)) continue;
@@ -133,7 +141,7 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
       if (!parts) continue;
       parts.forEach((q) => used.add(q));
       found.push({
-        field: (two ?? one)!,
+        ...(two ?? one)!,
         text: parts.map((q) => q.text).join(' ').replace(/\s*:\s*$/, ''),
         phrases: parts,
         page: p.page,
@@ -160,7 +168,25 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
       else left.push({ p, scope });
     }
   }
-  for (const { p, scope } of left) {
+  // A value goes on under itself: a line with no label on its row, right
+  // under a line of a value and starting where it starts.
+  const labelOf = new Map<Phrase, Label>();
+  for (const [label, parts] of valuesOf) for (const p of parts) labelOf.set(p, label);
+  const loose: typeof left = [];
+  for (const entry of left.sort((a, b) => byReading(a.p, b.p))) {
+    const { p } = entry;
+    const above = [...labelOf.keys()]
+      .filter((q) => q.page === p.page && Math.abs(q.x0 - p.x0) <= ALIGNED && q.y - p.y > 0 && q.y - p.y <= Math.max(p.size, q.size) * LABEL_LINES)
+      .reduce<Phrase | null>((a, b) => (!a || b.y < a.y ? b : a), null);
+    if (!above) {
+      loose.push(entry);
+      continue;
+    }
+    const label = labelOf.get(above)!;
+    valuesOf.get(label)!.push(p);
+    labelOf.set(p, label);
+  }
+  for (const { p, scope } of loose) {
     // Tables only in sections of blocks: under a document field left empty
     // lies a note or another label, not its value.
     const block = sectionOf(scope)?.block;
@@ -173,9 +199,15 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
 
   const empty = new Set(model.empty.map(foldLabel));
   const reading: FormReading = { document: [], blocks: [] };
-  const blocks = new Map<string, FormBlock>();
+  const blocks = new Map<string, FormBlock[]>();
   for (const [scope, own] of labels) {
-    for (const label of own) {
+    const section = sectionOf(scope);
+    const inBlocks = !!section?.block && !section.block.free;
+    /** The block being read: a label that opens one closes it. */
+    let block: FormBlock | null = null;
+    const ordered = [...own].sort((a, b) => a.page - b.page || b.top - a.top || a.x0 - b.x0);
+    for (const label of ordered) {
+      if (label.opens) block = null;
       const parts = (valuesOf.get(label) ?? []).sort(byReading);
       const text = parts.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
       if (!text || empty.has(foldLabel(text)) || /^[xX\s.]+$/.test(text)) continue;
@@ -190,20 +222,19 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
         lastY = p.y;
       }
       const value: FormValue = { label: label.text, field: label.field, unknown: false, text, anchor: at.anchor, whole: at.whole, ...(lines.length > 1 ? { lines } : {}) };
-      const section = sectionOf(scope);
-      if (!section?.block || section.block.free) {
-        reading.document.push(value);
+      if (!inBlocks) {
+        if (label.field) reading.document.push(value);
         continue;
       }
-      const block = blocks.get(section.id) ?? { sectionId: section.id, index: 0, anchor: value.anchor, values: [] };
+      if (!block) {
+        const list = blocks.get(section!.id) ?? [];
+        block = { sectionId: section!.id, index: list.length, anchor: value.anchor, values: [] };
+        blocks.set(section!.id, [...list, block]);
+      }
       block.values.push(value);
-      blocks.set(section.id, block);
     }
   }
-  for (const s of model.sections) {
-    const b = blocks.get(s.id);
-    if (b) reading.blocks.push(b);
-  }
+  for (const s of model.sections) reading.blocks.push(...(blocks.get(s.id) ?? []));
   // Read: titles, labels, and what lies right of or under them.
   const taken = new Set<Phrase>([...titles.keys(), ...used, ...[...valuesOf.values()].flat()]);
   return { reading, data, phrases, taken, sectionAt };
