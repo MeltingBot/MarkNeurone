@@ -390,7 +390,7 @@
   "form_unknown_label": "Label not in the model",
   "form_nothing": "No value recognized in this document.",
   "form_issue_no_name": "model without a name",
-  "form_issue_no_signature": "no text tells the form apart (Reading)",
+  "form_issue_no_signature": "no text tells the form apart",
   "form_issue_no_title": "section without a title",
   "form_issue_duplicate_id": "section \"{{section}}\": id \"{{subject}}\" already used",
   "form_issue_no_start": "section \"{{section}}\": block without an opening label",

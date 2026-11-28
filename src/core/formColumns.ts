@@ -198,7 +198,9 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
     }
   }
   // A value goes on under itself: a line with no label on its row, right
-  // under a line of a value and starting where it starts.
+  // under a line of a value and starting where it starts. Not when the
+  // text just left of it on its row is read as nothing: that text is a
+  // label the model does not know, and the line its value.
   const labelOf = new Map<Phrase, Label>();
   for (const [label, parts] of valuesOf) for (const p of parts) labelOf.set(p, label);
   const loose: typeof left = [];
@@ -207,7 +209,11 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
     const above = [...labelOf.keys()]
       .filter((q) => q.page === p.page && Math.abs(q.x0 - p.x0) <= ALIGNED && q.y - p.y > 0 && q.y - p.y <= Math.max(p.size, q.size) * LABEL_LINES)
       .reduce<Phrase | null>((a, b) => (!a || b.y < a.y ? b : a), null);
-    if (!above) {
+    const before = phrases
+      .filter((q) => q !== p && q.page === p.page && q.x1 <= p.x0 + 2 && Math.abs(q.y - p.y) <= Math.max(q.size, p.size) * 0.35)
+      .reduce<Phrase | null>((a, b) => (!a || b.x1 > a.x1 ? b : a), null);
+    const unknownLabel = before !== null && !used.has(before) && !labelOf.has(before) && !titles.has(before);
+    if (!above || unknownLabel) {
       loose.push(entry);
       continue;
     }

@@ -390,7 +390,7 @@
   "form_unknown_label": "Libellé absent du modèle",
   "form_nothing": "Aucune valeur reconnue dans ce document.",
   "form_issue_no_name": "modèle sans nom",
-  "form_issue_no_signature": "aucun texte ne reconnaît le formulaire (Lecture)",
+  "form_issue_no_signature": "aucun texte ne reconnaît le formulaire",
   "form_issue_no_title": "rubrique sans titre",
   "form_issue_duplicate_id": "rubrique « {{section}} » : identifiant « {{subject}} » déjà utilisé",
   "form_issue_no_start": "rubrique « {{section}} » : bloc sans libellé d'ouverture",

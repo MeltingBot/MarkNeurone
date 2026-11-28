@@ -249,6 +249,15 @@ describe('repeated blocks of a form in columns', () => {
     expect(r.blocks[0].values.find((v) => v.label === 'Adresse')?.lines).toEqual(['12 rue des Tilleuls', 'Bâtiment B', 'VILLEFICTIVE']);
   });
 
+  it('does not take the value of a label the model does not know for the rest of the value above it', () => {
+    const raw = JSON.parse(JSON.stringify(draftToRaw(draftFromModel(REGISTER_MODEL))));
+    raw.sections[0].block.fields = raw.sections[0].block.fields.filter((f: { label: string }) => f.label !== 'Valeur de chaque part');
+    const less = normalizeFormModel(raw).model!;
+    const read = readForm([page(REGISTER)], less);
+    expect(read.blocks[0].values.map((v) => `${v.label}=${v.text}`)).toEqual(['Nom=Camille ARNOUX', 'Adresse=12 rue des Tilleuls Bâtiment B VILLEFICTIVE', 'Nombre de parts=700']);
+    expect(unreadLines([page(REGISTER)], less, new Set()).map((u) => u.text)).toEqual(['Valeur de chaque', '10', 'part :', 'Valeur de chaque', '10', 'part :']);
+  });
+
   it('keeps one block for a section without an opening label', () => {
     const single = normalizeFormModel({ ...JSON.parse(JSON.stringify(draftToRaw(draftFromModel(REGISTER_MODEL)))), sections: [{ id: 'associes', title: 'Associés', block: { element: { tag: null, label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }] } }] }).model!;
     expect(readForm([page(REGISTER)], single).blocks).toHaveLength(1);
