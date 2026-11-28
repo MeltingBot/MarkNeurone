@@ -1554,6 +1554,9 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       return;
     }
     const result = capturePassage(selection, sizes, scale);
+    // While a model is built, the selection is never left on the page, read or not: nothing there
+    // cancels it, and it would be taken again at each click.
+    if (modelDraft) selection.removeAllRanges();
     if (!result) return;
     if ('error' in result) {
       api.toast.warning(t('selection_multipage'));
@@ -1562,8 +1565,6 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     // While a model is built, a selected text is an example given to the model, not a highlight.
     if (modelDraft) {
       const { page, textRange: range } = result.passage;
-      // The selection has said what it had to: left on the page, it would open the menu again at each click.
-      selection.removeAllRanges();
       if (!range) return;
       const within = modelTexts().filter(({ mark: m }) => m.page === page && m.start < range[1] && range[0] < m.end);
       const told = new Set(within.map(({ mark: m }) => `${m.sectionId}|${m.role === 'title' ? `title:${m.text}` : (m.label ?? m.answers ?? m.text)}`));
