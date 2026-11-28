@@ -41,11 +41,9 @@ interface Label {
 const byReading = (a: Phrase, b: Phrase) => a.page - b.page || b.y - a.y || a.x0 - b.x0;
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > 0;
 
-/** "Label : value" in one phrase: split after the word ending with the colon. */
-function atColon(p: Phrase): Phrase[] {
-  const k = p.words.findIndex((w, i) => i < p.words.length - 1 && /:\s*$/.test(w.str));
-  if (k < 0) return [p];
-  const part = (words: Word[]): Phrase => ({
+/** A run of the words of a phrase, as a phrase of its own. */
+function partOf(p: Phrase, words: Word[]): Phrase {
+  return {
     page: p.page,
     text: words.map((w) => w.str.trim()).join(' '),
     words,
@@ -53,14 +51,34 @@ function atColon(p: Phrase): Phrase[] {
     x1: Math.max(...words.map((w) => w.x1)),
     y: p.y,
     size: p.size,
-  });
-  return [part(p.words.slice(0, k + 1)), ...atColon(part(p.words.slice(k + 1)))];
+  };
+}
+
+/** "Label : value" in one phrase: split after the word ending with the colon. */
+function atColon(p: Phrase): Phrase[] {
+  const k = p.words.findIndex((w, i) => i < p.words.length - 1 && /:\s*$/.test(w.str));
+  if (k < 0) return [p];
+  return [partOf(p, p.words.slice(0, k + 1)), ...atColon(partOf(p, p.words.slice(k + 1)))];
+}
+
+/**
+ * A label and its value written one right after the other, told apart by
+ * their fonts only ("Number 1234", the number in bold): split where the
+ * font changes. Only when it changes once: a word in bold within a
+ * sentence does not cut it in three.
+ */
+function atFont(p: Phrase): Phrase[] {
+  const k = p.words.findIndex((w, i) => i > 0 && w.font !== p.words[i - 1].font);
+  if (k < 0 || !p.words[0].font || !p.words[k].font) return [p];
+  if (p.words.slice(k).some((w) => w.font !== p.words[k].font)) return [p];
+  const parts = [partOf(p, p.words.slice(0, k)), partOf(p, p.words.slice(k))];
+  return parts.every((q) => /[\p{L}\p{N}]/u.test(q.text)) ? parts : [p];
 }
 
 /** Phrases of the pages, without running headers, footers, page numbers and lone punctuation. */
 export function pagePhrases(pages: FormPageInput[]) {
   const parts = pages.map((p, i) => pageWords(p, i + 1));
-  const all = phrasesOf(parts.flatMap((p) => p.words)).flatMap(atColon).filter((p) => /[\p{L}\p{N}]/u.test(p.text));
+  const all = phrasesOf(parts.flatMap((p) => p.words)).flatMap(atColon).flatMap(atFont).filter((p) => /[\p{L}\p{N}]/u.test(p.text));
   const inBand = (p: Phrase) => {
     const h = pages[p.page - 1]?.height || 842;
     return p.y > h * (1 - BAND) || p.y < h * BAND;

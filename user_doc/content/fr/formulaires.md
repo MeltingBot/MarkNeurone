@@ -189,6 +189,7 @@ Certaines fiches sont mises en page en colonnes : chaque libellé est à gauche 
 - une rubrique donne un seul élément, ou un élément à chaque fois que revient le libellé choisi dans « Un élément commence à » (les associés d'une société, chacun commençant par « Nom ») ;
 - un libellé peut tenir sur deux lignes alignées à gauche (« Date de la dernière » puis « révision : ») : un clic sur l'une des deux lignes propose le libellé entier ;
 - une valeur est rattachée au libellé le plus proche à sa gauche, sur sa rangée ;
+- un libellé et sa valeur écrits l'un à la suite de l'autre, sans deux-points, sont séparés là où la police change (« Numéro » puis le numéro en gras) ;
 - une valeur écrite sur plusieurs lignes, comme une adresse, est lue en entier : les lignes placées juste sous elle, au même alignement et sans libellé sur leur rangée, la continuent ;
 - dans un tableau, une valeur est rattachée à l'en-tête de sa colonne. Si le tableau a plusieurs rangées, les valeurs d'une même colonne sont réunies : relisez-les avant de valider ;
 - une mention écrite sous un libellé, dans la colonne des libellés, n'est pas ajoutée à sa valeur.

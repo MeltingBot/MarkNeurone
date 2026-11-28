@@ -370,3 +370,29 @@ describe('a form in columns whose first section opens with the document', () => 
     expect(r.blocks.map((b) => `${b.sectionId}:${b.values[0].text}`)).toEqual(['debut:Camille ARNOUX', 'debut:Dominique EXEMPLE']);
   });
 });
+
+describe('a label and its value written one after the other in two fonts', () => {
+  // "Numéro" then its number in bold, no space wider than a word's between them.
+  const sheet: Item[] = [
+    ['Registre de démonstration', 40, 820, 'T', 14],
+    ['Numéro', 40, 790, 'V'],
+    ['REG-0042', 80, 790, 'T', 11],
+    ['Associés', 40, 740, 'T', 14],
+    ...partner(710, 'Camille ARNOUX', 'VILLEFICTIVE', '700'),
+  ];
+  const model = normalizeFormModel({ name: 'Registre', layout: 'columns', signature: ['Registre de démonstration'], document: { fields: [{ label: 'Numéro', property: 'Numéro' }] }, sections: [{ id: 'associes', title: 'Associés', text: true }] }).model!;
+
+  it('are read apart', () => {
+    expect(readForm([page(sheet)], model).document.map((v) => `${v.label}=${v.text}`)).toEqual(['Numéro=REG-0042']);
+  });
+
+  it('tell an unread value the label it answers', () => {
+    const bare = normalizeFormModel({ name: 'Registre', layout: 'columns', signature: ['Registre de démonstration'], sections: [{ id: 'associes', title: 'Associés', text: true }] }).model!;
+    expect(formMarks([page(sheet)], bare, new Set()).find((m) => m.text === 'REG-0042')).toMatchObject({ role: 'unread', answers: 'Numéro' });
+  });
+
+  it('leave a sentence with one word in another font whole', () => {
+    const sentence: Item[] = [['Le présent', 40, 790, 'V'], ['registre', 92, 790, 'T', 11], ['est tenu à jour', 134, 790, 'V']];
+    expect(formMarks([page(sentence)], model, new Set())).toHaveLength(1);
+  });
+});
