@@ -679,7 +679,8 @@ function traceByLines(pages: FormPageInput[], model: FormModel): { reading: Form
   };
 
   const reading: FormReading = { document: [], blocks: [] };
-  let section: FormSection | null = null;
+  // A section may open with the document, before any title.
+  let section: FormSection | null = model.sections.find((s) => s.fromStart) ?? null;
   let block: FormBlock | null = null;
   let freeSpans: Span[] | null = null;
   /** `column`: x of a value read right of its label; its next lines go on with it only from there. */

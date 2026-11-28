@@ -327,7 +327,7 @@ describe('a model built from examples', () => {
 
   it('offers an element or a property for a text not kept yet, nothing once it is', () => {
     expect(exampleActions(mark('faits', 'Commune'), blank)).toEqual(['element', 'property']);
-    expect(exampleActions(mark(null, 'Référence'), blank)).toEqual(['property']);
+    expect(exampleActions(mark(null, 'Référence'), blank)).toEqual(['element', 'property']);
     const d = applyExample(blank, detected, mark('faits', 'Qualification'), 'element');
     expect(exampleActions(mark('faits', 'Qualification'), d)).toEqual([]);
     expect(exampleActions(mark('faits', 'Commune'), d)).toEqual(['addName', 'property']);
@@ -389,5 +389,37 @@ describe('a zone framed around one element', () => {
   it('changes nothing for a zone without a label', () => {
     expect(applyZone(blank, detected, [])).toBe(blank);
     expect(applyZone(blank, detected, [{ page: 1, start: 0, end: 1, text: 'x', role: 'unread', sectionId: 'personnes' }])).toBe(blank);
+  });
+});
+
+describe('an element described before the first title', () => {
+  const field = (label: string): FormDraft['header'][number] => ({ label, property: label, type: 'text' });
+  const detected: FormDraft = {
+    id: 'fiche', name: 'Fiche', signature: ['Fiche'], empty: [], documentLink: '',
+    header: [field('Nom'), field('Adresse'), field('Référence')],
+    sections: [{ id: 'suites', title: 'Suites', kind: 'document', fields: [field('Mesure')], startsWith: '', tag: '', nameTemplate: '', links: [] }],
+  };
+  const blank = blankDraft(detected);
+  const mark = (label: string, role: 'value' | 'label' = 'value') => ({ page: 1, start: 0, end: 1, text: 'x', role, sectionId: null, label });
+
+  it('makes a section of the start of the document, with the fields not kept before the first title', () => {
+    const kept = applyExample(blank, detected, mark('Référence'), 'property');
+    expect(kept.sections.map((s) => s.id)).toEqual(['suites']);
+    const d = applyZone(kept, detected, [mark('Nom', 'label'), mark('Nom'), mark('Adresse')]);
+    expect(d.sections[0]).toMatchObject({ id: 'debut', fromStart: true, title: '', kind: 'block', startsWith: 'Nom', nameTemplate: '{Nom}' });
+    expect(d.sections[0].fields.map((f) => `${f.label}:${f.type}`)).toEqual(['Nom:text', 'Adresse:skip']);
+    // What was kept for the document stays the document's.
+    expect(d.header.map((f) => f.label)).toEqual(['Référence']);
+    expect(exampleActions(mark('Adresse'), d)).toEqual(['addName', 'property']);
+    expect(applyExample(d, detected, mark('Adresse'), 'property').sections[0].fields[1].type).toBe('text');
+  });
+
+  it('goes through the model file and back', () => {
+    const d = applyExample(blank, detected, mark('Nom'), 'element');
+    const model = readableModel(d)!;
+    expect(model.sections[0]).toMatchObject({ id: 'debut', titles: [], fromStart: true });
+    expect(model.sections[0].block?.startsWith).toEqual(['Nom']);
+    expect(draftFromModel(model).sections[0]).toMatchObject({ id: 'debut', fromStart: true, title: '', kind: 'block' });
+    expect(pageTexts(withDocumentTexts(d, d)).some((p) => p.kind === 'title' && !p.text)).toBe(false);
   });
 });

@@ -43,7 +43,10 @@ export interface FormBlockDef {
 
 export interface FormSection {
   id: string;
+  /** Empty for the section that opens with the document (`fromStart`). */
   titles: string[];
+  /** The section runs from the start of the document to the first title: a document without titles is one such section. */
+  fromStart?: true;
   /** Absent: a section of free text, left to the usual highlighting. */
   block?: FormBlockDef;
   /** Free text section whose whole text goes to the document: a property, or its note. */
@@ -192,28 +195,31 @@ export function normalizeFormModel(raw: unknown): { model: FormModel | null; dro
   for (const rawSection of (Array.isArray(m.sections) ? m.sections : [])) {
     const s = (rawSection && typeof rawSection === 'object' ? rawSection : {}) as Record<string, unknown>;
     const titles = textList(s.title ?? s.titles);
-    if (!titles.length) {
+    // One section may open with the document, without a title.
+    const fromStart = !titles.length && (s.start === true || s.fromStart === true) && !sections.some((o) => o.fromStart);
+    if (!titles.length && !fromStart) {
       dropped.push({ reason: 'no_title' });
       continue;
     }
-    const id = text(s.id) || titles[0];
+    const id = text(s.id) || titles[0] || 'debut';
     if (sections.some((o) => o.id === id)) {
       dropped.push({ reason: 'duplicate_id', section: titles[0], subject: id });
       continue;
     }
-    const def = s.block !== undefined && s.text !== true ? block(s.block, titles[0], dropped, positional) : null;
+    // Without a title, a block has nothing to open it but its label, whatever the layout.
+    const def = s.block !== undefined && s.text !== true ? block(s.block, titles[0] ?? id, dropped, positional) : null;
     const textProperty = !def ? text(s.property) || text((s.textField as Record<string, unknown> | undefined)?.property) : '';
     const asNote = s.note === true || (s.textField as Record<string, unknown> | undefined)?.note === true;
     // `addTo` at the top of an imported section, in `textField` once saved in the settings.
     const addTo = text(s.addTo) || text((s.textField as Record<string, unknown> | undefined)?.addTo);
-    const textField: FormField | null = def ? null : asNote ? { labels: titles, note: true } : textProperty ? { labels: titles, property: textProperty, ...(addTo ? { addTo } : {}) } : null;
-    sections.push({ id, titles, ...(def ? { block: def } : {}), ...(textField ? { textField } : {}) });
+    const textField: FormField | null = def || fromStart ? null : asNote ? { labels: titles, note: true } : textProperty ? { labels: titles, property: textProperty, ...(addTo ? { addTo } : {}) } : null;
+    sections.push({ id, titles, ...(fromStart ? { fromStart: true as const } : {}), ...(def ? { block: def } : {}), ...(textField ? { textField } : {}) });
   }
   for (const s of sections) {
     if (!s.block) continue;
     s.block.links = s.block.links.filter((l) => {
       const ok = sections.some((o) => o.id === l.to && o.block);
-      if (!ok) dropped.push({ reason: 'unknown_link', section: s.titles[0], subject: l.to });
+      if (!ok) dropped.push({ reason: 'unknown_link', section: s.titles[0] ?? s.id, subject: l.to });
       return ok;
     });
   }
@@ -225,7 +231,7 @@ export function normalizeFormModel(raw: unknown): { model: FormModel | null; dro
     delete f.addTo;
   };
   for (const f of documentFields) checkAddTo(f);
-  for (const s of sections) if (s.textField) checkAddTo(s.textField, s.titles[0]);
+  for (const s of sections) if (s.textField) checkAddTo(s.textField, s.titles[0] ?? s.id);
   return {
     model: {
       id: text(m.id) || name,

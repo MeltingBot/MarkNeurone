@@ -546,7 +546,7 @@ export function FormPanel(p: Props) {
       if (!mine.length) return null;
       const open = mine.filter(({ i }) => states[i].status === 'open').length;
       return h('div', { key: s.id, className: S.SECTION },
-        sectionHeader(s.id, s.titles[0], open),
+        sectionHeader(s.id, s.titles[0] ?? t('model_start'), open),
         closedSections.has(s.id) ? null : h('div', { className: `${S.SECTION_BODY} space-y-1.5` }, mine.map(({ d, i }) => blockRow(d, i))));
     });
 

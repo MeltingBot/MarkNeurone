@@ -62,7 +62,7 @@ export function FormModelsPanel(p: Props) {
                 className: 'flex-1 min-w-0 flex flex-col items-start px-2 py-1.5 text-left rounded hover:bg-bg-secondary disabled:hover:bg-transparent',
               },
                 h('span', { className: `w-full truncate text-xs ${fits ? 'text-text-primary' : 'text-text-tertiary'}` }, m.name),
-                h('span', { className: `${S.HINT} w-full truncate` }, m.sections.map((s) => s.titles[0]).join(', '))),
+                h('span', { className: `${S.HINT} w-full truncate` }, m.sections.flatMap((s) => s.titles.slice(0, 1)).join(', '))),
               iconButton(t('form_model_edit'), api.icons.Pencil, () => p.onEdit(m)),
               iconButton(t('settings_forms_export'), api.icons.Download, () => p.onExport(m)),
               iconButton(t('models_delete'), api.icons.Trash2, () => setDeleting(m.id), true));

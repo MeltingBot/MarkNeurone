@@ -88,3 +88,33 @@ describe('checks of a form model', () => {
     expect(r.map((c) => `${c.kind}:${'sectionId' in c ? c.sectionId : ''}`)).toEqual(['no_block:faits', 'no_block:personnes', 'no_block:objets']);
   });
 });
+
+describe('a section that opens with the document', () => {
+  // No title at all: persons one after the other from the first line.
+  const sheet = page([['Nom', 'L'], ['Camille ARNOUX', 'V'], ['Commune', 'L'], ['Villefictive', 'V'], ['Nom', 'L'], ['Dominique EXEMPLE', 'V'], ['Suites', 'T'], ['Nom', 'L'], ['Sans objet', 'V']]);
+  const model = normalizeFormModel({
+    name: 'Fiche sans titre',
+    signature: ['Nom'],
+    sections: [
+      { start: true, block: { startsWith: 'Nom', element: { tag: 'Personne', label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }, { label: 'Commune', property: 'Commune' }] } },
+      { id: 'suites', title: 'Suites', text: true },
+    ],
+  });
+
+  it('is accepted without a title, once', () => {
+    expect(model.dropped).toEqual([]);
+    expect(model.model!.sections[0]).toMatchObject({ id: 'debut', titles: [], fromStart: true });
+    const twice = normalizeFormModel({ name: 'x', signature: ['x'], sections: [{ start: true, text: true }, { id: 'autre', start: true, text: true }, { text: true }] });
+    expect(twice.model!.sections.map((s) => s.id)).toEqual(['debut']);
+    expect(twice.dropped.map((d) => d.reason)).toEqual(['no_title', 'no_title']);
+  });
+
+  it('reads its blocks from the first line to the first title', () => {
+    const r = readForm([sheet], model.model!);
+    expect(r.blocks.map((b) => `${b.sectionId}#${b.index}:${b.values.map((v) => v.text).join('|')}`)).toEqual(['debut#0:Camille ARNOUX|Villefictive', 'debut#1:Dominique EXEMPLE']);
+    const marks = formMarks([sheet], model.model!, new Set());
+    expect(marks.filter((m) => m.role === 'label').map((m) => m.sectionId)).toEqual(['debut', 'debut', 'debut']);
+    // No title to look for: the section is not reported as missing.
+    expect(formChecks(model.model!, r, marks).map((c) => c.kind)).not.toContain('no_title');
+  });
+});

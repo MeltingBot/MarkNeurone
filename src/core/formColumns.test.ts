@@ -353,3 +353,20 @@ describe('an example given on a text the first reading did not understand', () =
     expect(readForm(pages, readableModel(opened)!).blocks.map((b) => b.values[0].text)).toEqual(['Camille ARNOUX', 'Dominique EXEMPLE', 'Camille ARNOUX']);
   });
 });
+
+describe('a form in columns whose first section opens with the document', () => {
+  it('reads its blocks before the first title', () => {
+    const sheet = REGISTER.filter(([str]) => str !== 'Associés' && str !== 'Siège :' && str !== '3 place du Marché' && !(str === 'VILLEFICTIVE' && false));
+    const model = normalizeFormModel({
+      name: 'Registre',
+      layout: 'columns',
+      signature: ['Registre de démonstration'],
+      sections: [
+        { start: true, block: { startsWith: 'Nom', element: { tag: 'Personne', label: '{Nom}' }, fields: [{ label: 'Nom', property: 'Nom' }, { label: 'Adresse', property: 'Adresse' }, { label: 'Nombre de parts', property: 'Parts' }, { label: 'Valeur de chaque part', offer: false }] } },
+        { id: 'declaration', title: 'Déclaration', text: true },
+      ],
+    }).model!;
+    const r = readForm([page(sheet)], model);
+    expect(r.blocks.map((b) => `${b.sectionId}:${b.values[0].text}`)).toEqual(['debut:Camille ARNOUX', 'debut:Dominique EXEMPLE']);
+  });
+});

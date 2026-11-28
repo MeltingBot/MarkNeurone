@@ -149,12 +149,14 @@ function traceColumns(pages: FormPageInput[], model: FormModel) {
   const titles = new Map<Phrase, string>();
   for (const s of model.sections) {
     const found = phrases.filter((p) => s.titles.some((t) => foldLabel(t) === foldLabel(p.text)));
+    if (!found.length) continue;
     const size = Math.max(...found.map((p) => p.size));
     for (const p of found) if (p.size >= size - 0.5) titles.set(p, s.id);
   }
   const marks = [...titles].map(([p, id]) => ({ page: p.page, y: p.y, id })).sort((a, b) => a.page - b.page || b.y - a.y);
   const sectionAt = (p: Phrase): string | null => {
-    let id: string | null = null;
+    // A section may open with the document, before any title.
+    let id: string | null = model.sections.find((s) => s.fromStart)?.id ?? null;
     for (const m of marks) if (m.page < p.page || (m.page === p.page && m.y > p.y)) id = m.id;
     return id;
   };

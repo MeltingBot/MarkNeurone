@@ -2082,12 +2082,6 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     const textSections = new Set(modelDraft.sections.filter((s) => s.kind === 'text' || s.kind === 'note' || s.kind === 'list').map((s) => s.id));
     return marksOfForm(formPages, formModel, textSections);
   }, [modelDraft, formModel, formPages]);
-  // Built from examples, the model reads what the user chose: the rest is not reported.
-  const unreadMarks = React.useMemo(() => (modelDetected ? [] : modelMarks.filter((m) => m.role === 'unread')), [modelMarks, modelDetected]);
-  const modelChecks = React.useMemo<FormCheck[]>(
-    () => (modelDraft && formModel && formReading ? formChecks(formModel, formReading, modelMarks).filter((c) => !modelDetected || c.kind !== 'unread') : []),
-    [modelDraft, formModel, formReading, modelMarks, modelDetected],
-  );
   /** Texts the first reading understood and the model does not keep yet: offered as examples. */
   const candidateMarks = React.useMemo<FormMark[]>(() => {
     const candidate = modelDraft && modelDetected ? readableModel(modelDetected) : null;
@@ -2101,6 +2095,20 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       : [];
     return [...understood, ...deduced];
   }, [modelDraft, modelDetected, formModel, formPages]);
+  /**
+   * Texts the model does not read. Built from examples, a model reports them
+   * only in the sections the user began to describe, and not the texts
+   * still offered as examples: a page nothing was said of stays plain.
+   */
+  const unreadMarks = React.useMemo(() => {
+    const unread = modelMarks.filter((m) => m.role === 'unread');
+    if (!modelDetected) return unread;
+    return unread.filter((m) => m.sectionId !== null && !candidateMarks.some((c) => c.page === m.page && c.start < m.end && m.start < c.end));
+  }, [modelMarks, modelDetected, candidateMarks]);
+  const modelChecks = React.useMemo<FormCheck[]>(
+    () => (modelDraft && formModel && formReading ? formChecks(formModel, formReading, [...modelMarks.filter((m) => m.role !== 'unread'), ...unreadMarks]) : []),
+    [modelDraft, formModel, formReading, modelMarks, unreadMarks],
+  );
   const [unreadIndex, setUnreadIndex] = React.useState(0);
   const [hoveredField, setHoveredField] = React.useState<{ sectionId: string | null; label: string } | null>(null);
   const [editorFocus, setEditorFocus] = React.useState<{ sectionId: string; n: number } | null>(null);
@@ -2130,7 +2138,7 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
       const id = `${section.id}:${m.block}`;
       const first = !labelled.has(id) || frames.has(`b:${m.page}:${id}`);
       labelled.add(id);
-      add(`b:${m.page}:${id}`, 'block', first ? `${section.tag.trim() || section.title} ${m.block + 1}` : undefined);
+      add(`b:${m.page}:${id}`, 'block', first ? `${section.tag.trim() || section.title || t('gesture_element')} ${m.block + 1}` : undefined);
     }
     for (const frame of frames.values()) {
       // A section of text has nothing but its title to frame.
@@ -2144,10 +2152,13 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     const detected = draftFromPages(formPages, model?.name ?? '');
     // What the draft copied from the document is reviewed before the model is saved or exported.
     const known = model ? draftFromModel(model) : undefined;
-    let next = withDocumentTexts(known ? withDetected(known, detected) : blankDraft(detected), detected, known);
-    setModelDetected(model ? null : detected);
+    // Forms with boxes and PDF form fields are not read text by text: nothing to frame or to
+    // designate on their pages, their first model is shown whole.
+    const byExample = !model && (!detected.layout || detected.layout === 'columns');
+    let next = withDocumentTexts(known ? withDetected(known, detected) : byExample ? blankDraft(detected) : detected, detected, known);
+    setModelDetected(byExample ? detected : null);
     // A new model starts by framing one element of the document.
-    if (!model) setZoneMode('text');
+    if (byExample) setZoneMode('text');
     if (!model) {
       const taken = new Set(getSettings().formModels.map((m) => m.id));
       let id = next.id;
@@ -2326,19 +2337,36 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
   const frameElement = (pageNumber: number, rect: Rect) => {
     const layer = root?.querySelector(`.mn-page[data-page-number="${pageNumber}"] .textLayer`) as HTMLElement | null;
     if (!modelDraft || !layer) return;
-    const inside = modelTexts()
-      .filter(({ mark }) => mark.page === pageNumber)
-      .flatMap(({ mark }) => {
-        const box = rangeBoxes(layer, mark.start, mark.end)[0];
-        if (!box) return [];
-        const x = (box.left + box.right) / 2;
-        const y = (box.top + box.bottom) / 2;
-        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom ? [{ mark, box }] : [];
-      })
-      // Reading order: rows from the top, each from the left.
-      .sort((a, b) => (Math.abs(a.box.top - b.box.top) > (a.box.bottom - a.box.top) / 2 ? a.box.top - b.box.top : a.box.left - b.box.left));
-    const next = applyZone(modelDraft, modelDetected ?? modelDraft, inside.map((i) => i.mark));
-    if (next === modelDraft) return;
+    /** The texts of the zone, in reading order: rows from the top, each from the left. */
+    const within = (marks: FormMark[]) =>
+      marks
+        .filter((mark) => mark.page === pageNumber)
+        .flatMap((mark) => {
+          const box = rangeBoxes(layer, mark.start, mark.end)[0];
+          if (!box) return [];
+          const x = (box.left + box.right) / 2;
+          const y = (box.top + box.bottom) / 2;
+          return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom ? [{ mark, box }] : [];
+        })
+        .sort((a, b) => (Math.abs(a.box.top - b.box.top) > (a.box.bottom - a.box.top) / 2 ? a.box.top - b.box.top : a.box.left - b.box.left))
+        .map((i) => i.mark);
+    let next = applyZone(modelDraft, modelDetected ?? modelDraft, within(modelTexts().map((x) => x.mark)));
+    if (next === modelDraft && modelDetected) {
+      // Nothing told a label in the zone: the document may be laid out the other way (labels left of
+      // their values, or above them). The zone is read again that way, and the model follows.
+      const other: FormDraft = { ...modelDraft, layout: modelDraft.layout === 'columns' ? undefined : 'columns' };
+      const model = readableModel(other);
+      const again = model ? applyZone(other, modelDetected, within(marksOfForm(formPages, model, new Set()).filter((m) => m.role === 'unread'))) : other;
+      if (again !== other) {
+        next = again;
+        // What the first reading understood was told the other way: its titles stay, its labels do not.
+        setModelDetected({ ...modelDetected, layout: again.layout, header: [], sections: modelDetected.sections.map((s) => ({ ...s, fields: [], startsWith: '' })) });
+      }
+    }
+    if (next === modelDraft) {
+      api.toast.warning(t('model_zone_nothing'));
+      return;
+    }
     setModelDraft(next);
     const changed = next.sections.find((s, i) => s !== modelDraft.sections[i]);
     if (changed) setEditorFocus((f) => ({ sectionId: changed.id, n: (f?.n ?? 0) + 1 }));
@@ -2354,7 +2382,8 @@ export function PdfViewer({ dossierId, asset, focus, onMinimize }: ViewerProps) 
     };
     // The text itself, without the rest of its line.
     const own = effectiveTexts[mark.page - 1]?.text.slice(mark.start, mark.end) ?? mark.text;
-    const sectionOf = (d: FormDraft) => d.sections.find((s) => s.id === mark.sectionId && s.kind !== 'text' && s.kind !== 'note')?.id ?? '__header';
+    // Before the first title: the section that opens with the document, when the model has it.
+    const sectionOf = (d: FormDraft) => d.sections.find((s) => (s.id === mark.sectionId || (mark.sectionId === null && s.fromStart)) && s.kind !== 'text' && s.kind !== 'note')?.id ?? '__header';
     const focus = (sectionId: string) => setEditorFocus((f) => ({ sectionId, n: (f?.n ?? 0) + 1 }));
     const examples = example && modelDetected ? exampleActions(mark, modelDraft) : [];
     // A text nothing read may also be a title the first reading missed.

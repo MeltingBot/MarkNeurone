@@ -33,7 +33,10 @@ export interface DraftField {
 
 export interface DraftSection {
   id: string;
+  /** Empty for the section that opens with the document (`fromStart`). */
   title: string;
+  /** Runs from the start of the document to the first title. */
+  fromStart?: true;
   /** Other wordings of the title, kept from an existing model. */
   otherTitles?: string[];
   /** Text section kept as a document property, from an existing model. */
@@ -391,7 +394,7 @@ export function draftToRaw(d: FormDraft): Record<string, unknown> {
     ...(d.layout ? { layout: d.layout } : {}),
     document: { fields: documentFields },
     sections: d.sections.map((s) => {
-      const base = { id: s.id, title: s.otherTitles?.length ? [s.title, ...s.otherTitles] : s.title };
+      const base = s.fromStart ? { id: s.id, start: true } : { id: s.id, title: s.otherTitles?.length ? [s.title, ...s.otherTitles] : s.title };
       const links = s.links.filter((l) => l.label.trim());
       if (s.kind === 'block') {
         const first = s.nameTemplate.match(/\{([^}|]+)/)?.[1];
@@ -443,7 +446,8 @@ export function draftFromModel(m: FormModel): FormDraft {
       const kind: DraftSectionKind = b ? (b.free ? 'list' : 'block') : s.textField?.note ? 'note' : 'text';
       return {
         id: s.id,
-        title: s.titles[0],
+        title: s.titles[0] ?? '',
+        ...(s.fromStart ? { fromStart: true as const } : {}),
         ...(s.titles.length > 1 ? { otherTitles: s.titles.slice(1) } : {}),
         ...(s.textField?.property ? { textProperty: s.textField.property } : {}),
         ...(s.textField?.addTo ? { textAddTo: s.textField.addTo } : {}),
@@ -784,7 +788,7 @@ export function withDocumentTexts(draft: FormDraft, detected: FormDraft, known?:
   const textsOf = (d: FormDraft): PageText[] => [
     ...d.signature.map((text) => ({ kind: 'signature' as const, text })),
     ...d.empty.map((text) => ({ kind: 'empty' as const, text })),
-    ...d.sections.map((s) => ({ kind: 'title' as const, text: s.title })),
+    ...d.sections.filter((s) => s.title).map((s) => ({ kind: 'title' as const, text: s.title })),
     ...[...d.header, ...d.sections.flatMap((s) => s.fields)].filter((f) => f.template === undefined && f.label.trim()).map((f) => ({ kind: 'label' as const, text: f.label })),
   ];
   const old = known ? textsOf(known) : [];
@@ -805,7 +809,9 @@ export function pageTexts(d: FormDraft): PageText[] {
     if (p.kind === 'ignore') return (d.ignore ?? []).some((s) => sameText(s, p.text));
     if (p.kind === 'empty') return d.empty.some((s) => sameText(s, p.text));
     if (p.kind === 'title') return d.sections.some((s) => sameText(s.title, p.text));
-    return [...d.header, ...d.sections.flatMap((s) => s.fields)].some((f) => used(f) && (sameText(f.label, p.text) || sameText(f.property, p.text)));
+    // Only the fields the model exports: those of a section giving nothing stay in the editor.
+    const exported = [...d.header, ...d.sections.filter((s) => s.kind === 'block' || s.kind === 'document').flatMap((s) => s.fields)];
+    return exported.some((f) => used(f) && (sameText(f.label, p.text) || sameText(f.property, p.text)));
   });
 }
 
@@ -988,13 +994,34 @@ export function blankDraft(d: FormDraft): FormDraft {
   };
 }
 
+/** Id of the section made for what comes before the first title. */
+export const START_SECTION = 'debut';
+
+/** The section a text lies in: before the first title, the one that opens with the document, when the draft has it. */
+function sectionOfMark(draft: FormDraft, mark: FormMark): DraftSection | null {
+  return draft.sections.find((s) => s.id === mark.sectionId) ?? (mark.sectionId === null ? (draft.sections.find((s) => s.fromStart) ?? null) : null);
+}
+
+/**
+ * The draft with a section that opens with the document, for an element
+ * described before the first title (or in a document without titles). The
+ * fields not kept before the first title become its own.
+ */
+function withStartSection(draft: FormDraft): FormDraft {
+  if (draft.sections.some((s) => s.fromStart)) return draft;
+  let id = START_SECTION;
+  for (let n = 2; draft.sections.some((s) => s.id === id); n++) id = `${START_SECTION}-${n}`;
+  const start: DraftSection = { id, title: '', fromStart: true, kind: 'text', fields: draft.header.filter((f) => f.type === 'skip'), startsWith: '', tag: '', nameTemplate: '', links: [] };
+  return { ...draft, header: draft.header.filter((f) => f.type !== 'skip'), sections: [start, ...draft.sections] };
+}
+
 /** What a text the model does not keep yet can become: an element named by it, a part of that name, a property. */
 export type ExampleAction = 'element' | 'addName' | 'property';
 
 /** The field of the draft, kept or not, of a label or a value. */
 function anyField(draft: FormDraft, mark: FormMark): { field: DraftField; section: DraftSection | null } | null {
   if (!mark.label) return null;
-  const section = draft.sections.find((s) => s.id === mark.sectionId) ?? null;
+  const section = sectionOfMark(draft, mark);
   const own = section?.fields.find((f) => sameField(f, mark.label!));
   if (own) return { field: own, section };
   const head = draft.header.find((f) => sameField(f, mark.label!));
@@ -1012,19 +1039,21 @@ export function exampleActions(mark: FormMark, draft: FormDraft): ExampleAction[
   if (mark.role === 'unread') {
     // A text nothing read: a label by its look, or a value by the label left of it.
     if (!(mark.answers ?? mark.label)) return [];
-    section = draft.sections.find((s) => s.id === mark.sectionId) ?? null;
+    section = sectionOfMark(draft, mark);
   } else {
     const found = anyField(draft, mark);
     if (!found || found.field.type !== 'skip') return [];
     section = found.section;
   }
-  if (!section) return ['property'];
+  // Before the first title: an element there makes a section of the start of the document.
+  if (!section) return ['element', 'property'];
   if (section.kind === 'list' || section.kind === 'note') return [];
   return [section.kind === 'block' && section.nameTemplate ? 'addName' : 'element', 'property'];
 }
 
 /** The draft with a text designated as an example; the type of its field and where an element starts come from `detected`. */
 export function applyExample(draft: FormDraft, detected: FormDraft, mark: FormMark, action: ExampleAction): FormDraft {
+  if (action !== 'property' && !sectionOfMark(draft, mark) && mark.sectionId === null) return applyExample(withStartSection(draft), detected, mark, action);
   if (mark.role === 'unread') {
     // The label deduced from the page becomes a field of the section, then the example applies to it.
     const label = mark.answers ?? mark.label;
@@ -1032,12 +1061,12 @@ export function applyExample(draft: FormDraft, detected: FormDraft, mark: FormMa
     const known: FormMark = { ...mark, role: 'value', label };
     if (anyField(draft, known)) return applyExample(draft, detected, known, action);
     const added: DraftField = { label, property: label, type: 'skip' };
-    const inSection = draft.sections.some((s) => s.id === mark.sectionId);
+    const into = sectionOfMark(draft, mark);
     const withField: FormDraft = {
       ...draft,
       fromPage: [...(draft.fromPage ?? []), { kind: 'label', text: label }],
-      header: inSection ? draft.header : [...draft.header, added],
-      sections: draft.sections.map((s) => (s.id === mark.sectionId ? { ...s, fields: [...s.fields, added] } : s)),
+      header: into ? draft.header : [...draft.header, added],
+      sections: draft.sections.map((s) => (s === into ? { ...s, fields: [...s.fields, added] } : s)),
     };
     return applyExample(withField, detected, known, action);
   }
@@ -1055,6 +1084,7 @@ export function applyExample(draft: FormDraft, detected: FormDraft, mark: FormMa
     const fields = on(s.fields);
     if (action === 'property') return { ...s, fields, kind: s.kind === 'text' ? 'document' : s.kind };
     const first = detected.sections.find((o) => o.id === s.id);
+    const title = s.title;
     // Read line by line, an element needs a label to start at: the first of the section.
     const startsWith = s.startsWith || (first?.kind === 'block' ? first.startsWith : '') || (draft.layout ? '' : (fields[0]?.label ?? ''));
     return {
@@ -1062,7 +1092,7 @@ export function applyExample(draft: FormDraft, detected: FormDraft, mark: FormMa
       fields: fields.map((f) => (f.type === 'date' && guessedOf(detected, s.id, f) === 'event' ? { ...f, type: 'event' as const } : f)),
       kind: 'block',
       startsWith,
-      tag: s.tag || tagOf(s.title),
+      tag: s.tag || tagOf(title),
       nameTemplate: `${s.kind === 'block' ? s.nameTemplate : ''} {${field.label}}`.trim(),
     };
   };
@@ -1086,10 +1116,16 @@ const labelOfMark = (m: FormMark) => (m.role === 'unread' ? (m.label ?? m.answer
  * first title.
  */
 export function applyZone(draft: FormDraft, detected: FormDraft, marks: FormMark[]): FormDraft {
-  const first = marks.find((m) => labelOfMark(m) && draft.sections.some((s) => s.id === m.sectionId && s.kind !== 'list' && s.kind !== 'note'));
+  // A zone before the first title makes a section of the start of the document.
+  if (marks.some((m) => labelOfMark(m) && m.sectionId === null) && !draft.sections.some((s) => s.fromStart)) draft = withStartSection(draft);
+  const allowed = (m: FormMark) => {
+    const s = sectionOfMark(draft, m);
+    return !!s && s.kind !== 'list' && s.kind !== 'note';
+  };
+  const first = marks.find((m) => labelOfMark(m) && allowed(m));
   if (!first) return draft;
   const label = labelOfMark(first)!;
-  const section = draft.sections.find((s) => s.id === first.sectionId)!;
+  const section = sectionOfMark(draft, first)!;
   const named = section.kind === 'block' && !!section.nameTemplate;
   const actions = exampleActions(first, draft);
   // Already kept: only where an element starts changes.

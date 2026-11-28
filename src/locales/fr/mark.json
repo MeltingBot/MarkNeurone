@@ -430,5 +430,7 @@
   "model_empty_state": "Encadrer un élément dans le document",
   "model_skipped_one": "{{count}} non reprise",
   "model_skipped_other": "{{count}} non reprises",
-  "model_more": "Réglages"
+  "model_more": "Réglages",
+  "model_start": "Début du document",
+  "model_zone_nothing": "Aucun libellé dans ce cadre"
 }

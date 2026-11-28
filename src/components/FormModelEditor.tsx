@@ -331,11 +331,11 @@ export function FormModelEditor(p: Props) {
   const setSection = (s: DraftSection) => set({ sections: draft.sections.map((o) => (o.id === s.id ? s : o)) });
   const countOf = (s: DraftSection) => (p.reading ? p.reading.blocks.filter((b) => b.sectionId === s.id).length : 0);
   const issueText = (i: ModelIssue) => t(`form_issue_${i.reason}`, { section: i.section ?? t('form_document'), subject: i.subject ?? '' });
-  const titleOf = (id: string) => draft.sections.find((s) => s.id === id)?.title ?? id;
+  const titleOf = (id: string) => draft.sections.find((s) => s.id === id)?.title || t('model_start');
   /** "Personne 2": an element of a section, as the page names its frame. */
   const elementOf = (id: string, block: number) => {
     const s = draft.sections.find((o) => o.id === id);
-    return `${s?.tag.trim() || s?.title || id} ${block + 1}`;
+    return `${s?.tag.trim() || s?.title || t('gesture_element')} ${block + 1}`;
   };
   const checkText = (c: FormCheck): string =>
     c.kind === 'unread' ? t('model_unread', { count: c.count })
@@ -395,7 +395,7 @@ export function FormModelEditor(p: Props) {
         : null,
       shown.map((s) =>
         h('div', { key: s.id, className: S.SECTION, 'data-section': s.id },
-          header(s.id, s.title, s.kind === 'block' || s.kind === 'list' ? countOf(s) : null, t(`model_kind_${s.kind}`)),
+          header(s.id, s.title || t('model_start'), s.kind === 'block' || s.kind === 'list' ? countOf(s) : null, t(`model_kind_${s.kind}`)),
           openId === s.id
             ? h('div', { className: S.SECTION_BODY }, h(SectionBody, { draft, section: s, model: p.model, reading: p.reading, tagSets, onChange: setSection, onHover: hoverIn(s.kind === 'document' ? null : s.id), onGoTo: p.onGoTo }))
             : null)),

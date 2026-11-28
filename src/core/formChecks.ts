@@ -31,7 +31,7 @@ export function formChecks(model: FormModel, reading: FormReading, marks: FormMa
   for (const m of marks) if (m.role === 'title' && m.sectionId && !titled.has(m.sectionId)) titled.set(m.sectionId, { page: m.page, start: m.start, end: m.end });
   for (const s of model.sections) {
     const blocks = reading.blocks.filter((b) => b.sectionId === s.id);
-    if (marks.length && !titled.has(s.id)) {
+    if (marks.length && !titled.has(s.id) && !s.fromStart) {
       out.push({ kind: 'no_title', sectionId: s.id });
       continue;
     }

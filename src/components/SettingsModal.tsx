@@ -270,7 +270,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 h('div', { key: m.id, className: 'flex items-center gap-2 px-2 py-1.5 rounded border border-border-default' },
                   h('div', { className: 'flex-1 min-w-0' },
                     h('div', { className: 'text-xs font-medium text-text-primary truncate' }, m.name),
-                    h('div', { className: S.HINT }, m.sections.filter((x) => x.block).map((x) => x.titles[0]).join(' · '))),
+                    h('div', { className: S.HINT }, m.sections.filter((x) => x.block).flatMap((x) => x.titles.slice(0, 1)).join(' · '))),
                   h('button', { type: 'button', onClick: () => exportModel(m), title: t('settings_forms_export'), 'aria-label': t('settings_forms_export'), className: S.ICON_BUTTON },
                     h(api.icons.Download, { size: 14 })),
                   h('button', {

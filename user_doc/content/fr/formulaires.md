@@ -80,6 +80,10 @@ Les mêmes modèles se gèrent aussi dans l'onglet « Formulaires » des [régla
 
 Si un cadre englobe deux éléments ou en coupe un en deux, tracez un nouveau cadre autour d'un seul élément : le début est déplacé, le reste est conservé. L'outil d'encadrement se retrouve dans la barre d'outils (touche Z).
 
+Un cadre peut être tracé avant le premier titre du document, ou dans un document qui n'a aucun titre : l'éditeur crée alors une rubrique « Début du document », qui va de la première ligne au premier titre.
+
+Lorsque le cadre ne contient aucun libellé reconnu, l'éditeur le relit dans l'autre disposition (libellés à gauche des valeurs au lieu de libellés au-dessus, ou l'inverse) et garde celle qui convient. Si rien n'est trouvé, un message l'indique et le modèle n'est pas modifié.
+
 ### Surligner ce qui compte
 
 Les valeurs que l'éditeur sait rattacher à un libellé sont marquées en gris. Sélectionnez un texte, ou cliquez dessus, puis choisissez :
@@ -102,9 +106,9 @@ Un clic sur un texte déjà repris propose ce qui s'applique :
 | Libellé | **Un nouvel élément commence ici**, ou **Ne commence pas un élément**. **Nom de l'élément** et **Ajouter au nom de l'élément**. **Ne pas reprendre** |
 | Valeur | **Nom de l'élément** et **Ajouter au nom de l'élément**. **Valeur vide** : ce texte ne sera plus lu comme une valeur (« Non renseigné »). **Titre de rubrique**, lorsqu'un titre a été lu à la suite de la valeur précédente. **Ne pas reprendre** |
 
-En modifiant un modèle existant, les textes que le modèle ne lit pas sont signalés en jaune, et un clic propose de les reprendre, d'en faire un titre ou de ne plus les signaler.
+Les textes que le modèle ne lit pas sont signalés en jaune, et un clic propose de les reprendre, d'en faire un titre ou de ne plus les signaler. Pour un nouveau modèle, seules les rubriques que vous avez commencé à décrire sont concernées, et les valeurs encore proposées en gris ne sont pas signalées : une page dont vous n'avez rien dit reste neutre.
 
-Les cadres et les textes marqués existent pour les formulaires à libellés et les fiches en colonnes. Les formulaires à cases et les PDF à champs se règlent dans le panneau.
+Les cadres et les textes marqués existent pour les formulaires à libellés et les fiches en colonnes. Pour un formulaire à cases ou un PDF à champs, l'éditeur s'ouvre sur le premier modèle complet tiré du document, qui se règle dans le panneau.
 
 ### Le panneau
 
@@ -131,7 +135,7 @@ Le bas du panneau liste ce qui ne tient pas dans le document ouvert. Un clic mè
 - un élément sans nom ;
 - plusieurs éléments d'une rubrique portant le même nom : ajoutez au nom une information qui les distingue ;
 - un élément auquel manque une information imprimée dans tous les autres éléments de la rubrique : le début de l'élément est peut-être mal placé. Une information imprimée mais laissée vide n'est pas signalée ;
-- en modifiant un modèle existant, le nombre de textes non lus. Un clic mène au texte suivant.
+- le nombre de textes non lus signalés. Un clic mène au texte suivant.
 
 Ces points n'empêchent pas d'enregistrer : un document peut contenir une rubrique vide ou deux faits de même nom.
 
@@ -255,6 +259,7 @@ Exemple :
 | `ignore` | Facultatif. Débuts de ligne que l'éditeur ne signale pas comme non lus (pied de page, date d'édition). Sans effet sur la lecture du document |
 | `document.fields` | Informations générales, ajoutées comme propriétés de l'élément qui porte le document. Elles sont lues partout hors des blocs à libellés, y compris dans une rubrique de texte ou entre les objets d'un bloc libre |
 | `sections[].title` | Titre de la rubrique, tel qu'il figure dans le document. Une liste est acceptée pour plusieurs formulations |
+| `sections[].start` | `true`, à la place de `title` : la rubrique va du début du document au premier titre. Une seule par modèle. Pour un document sans titre, ou dont les éléments sont décrits avant le premier titre |
 | `block.startsWith` | Libellé qui ouvre un nouveau bloc. `*` ouvre un bloc à chaque ligne commençant par un astérisque ou un tiret. Facultatif dans une fiche en colonnes : sans lui, la rubrique donne un seul bloc |
 | `block.element` | Tag et nom proposés pour l'élément du bloc. `{Libellé}` reprend la valeur d'un champ, désigné par son libellé ou par le nom de sa propriété. `{Libellé\|date}` ne garde que la première date de la valeur, `{Libellé\|line}` sa première ligne lorsqu'elle est écrite sur plusieurs (un nom suivi de la date et du lieu de naissance) |
 | `fields[].label` | Libellé du champ, ou liste de formulations |

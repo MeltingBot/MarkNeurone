@@ -430,5 +430,7 @@
   "model_empty_state": "Frame an element in the document",
   "model_skipped_one": "{{count}} not kept",
   "model_skipped_other": "{{count}} not kept",
-  "model_more": "Settings"
+  "model_more": "Settings",
+  "model_start": "Start of the document",
+  "model_zone_nothing": "No label in this frame"
 }
