@@ -280,7 +280,7 @@ Exemple :
 | `layout` | `"positional"` pour un formulaire à cases : lecture d'après la position, un bloc par rubrique, sans `startsWith`. `"fields"` pour un PDF à champs : les libellés des champs du modèle sont les noms des champs du PDF. `"columns"` pour une fiche en colonnes : chaque libellé à gauche de sa valeur, sur une ou deux lignes, ou en tête de colonne au-dessus ; un bloc par rubrique, ou un bloc par occurrence de `block.startsWith` |
 | `fields[].addTo` | Sur un champ du document : sa valeur va à l'élément d'une rubrique en blocs, désignée par son `id`, et non à l'élément qui porte le document. Pour une fiche qui décrit une personne ou un véhicule dont les informations sont réparties entre plusieurs rubriques. La valeur rejoint le dernier bloc de cette rubrique placé avant elle dans le document, sinon le premier. Une rubrique de texte avec `property` accepte aussi `addTo` |
 | `fields[].offer` | `false` : le champ est lu, pour le nom ou un champ composé, mais pas proposé |
-| `fields[].checked` | `false` : la valeur est proposée décochée dans la fiche, à prendre ou à laisser. Les informations non reprises d'un modèle fait depuis l'éditeur sont exportées ainsi |
+| `fields[].checked` | `false` : la valeur est proposée décochée dans la fiche, à prendre ou à laisser. Demande `property` |
 | `fields[].value` | Champ composé d'autres champs, nommé par `property` : `"{Jour}/{Mois}/{Année}"` |
 | `fields[].checks` | `true` : formulaire à cases, les options cochées de la rubrique, nommées par `property` |
 | `fields[].labelIsValue` | `true` : le libellé imprimé est la valeur. Pour une qualité écrite seule sur sa ligne, qui ouvre un bloc (« Président », « Gérant ») : le champ liste les qualités possibles, que `block.startsWith` reprend |

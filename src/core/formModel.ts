@@ -138,7 +138,8 @@ function field(raw: unknown, section: string | undefined, dropped: ModelIssue[])
   const type = TYPES.find((t) => t === f.type);
   const labelIsValue = f.labelIsValue === true && !!property && !value && !checks;
   const addTo = text(f.addTo);
-  const unchecked = f.checked === false && !!property && !offer;
+  // `checked: false` in an imported file, `unchecked` once saved in the settings.
+  const unchecked = (f.checked === false || f.unchecked === true) && !!property && !offer;
   return {
     ...(addTo ? { addTo } : {}),
     ...(unchecked ? { unchecked: true as const } : {}),

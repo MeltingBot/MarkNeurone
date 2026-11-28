@@ -86,3 +86,20 @@ describe('fillTemplate', () => {
     expect(fillTemplate('{Qualification} {Absent|date}', (l) => values[l])).toBe('Vol');
   });
 });
+
+describe('a field offered unchecked', () => {
+  const raw = { name: 'Fiche', signature: ['Fiche'], document: { fields: [{ label: 'Nom', property: 'Nom' }, { label: 'Devise', property: 'Devise', checked: false }] } };
+
+  it('is read from a file, and again once saved in the settings', () => {
+    const model = normalizeFormModel(raw).model!;
+    expect(model.documentFields.map((f) => !!f.unchecked)).toEqual([false, true]);
+    // Saved as it is normalized, then read back.
+    const again = normalizeFormModel(JSON.parse(JSON.stringify(model))).model!;
+    expect(again.documentFields.map((f) => !!f.unchecked)).toEqual([false, true]);
+  });
+
+  it('needs a property, and is not both unchecked and not offered', () => {
+    const model = normalizeFormModel({ ...raw, document: { fields: [{ label: 'Devise', checked: false, offer: false }] } }).model!;
+    expect(model.documentFields[0]).toEqual({ labels: ['Devise'], offer: false });
+  });
+});
